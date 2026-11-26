@@ -1,199 +1,141 @@
-# 调研结论：Cursor 用量接口与 token
+# 调研结论：Cursor (Grok) 与 Antigravity 2.0 用量数据来源
 
-> 调研时间：2026-08（本机实测验证）。Cursor 不提供该接口的官方公开文档，以下结论基于：
-> 1. 本机真实调用（本机已登录 Cursor Ultra 账户，token 取自本地 Cursor 状态库）
-> 2. 两个独立开源实现：[OpenTokenUsage](https://github.com/PowerUserZ/OpenTokenUsage/blob/main/docs/providers/cursor.md)、[ClearMeasureLabs/cursor-usage-status](https://github.com/clearmeasurelabs/cursor-usage-status)、[basecamp/omarchy PR #6604](https://github.com/basecamp/omarchy/pull/6604)（生产 collector）
-> 3. [Cursor 官方 usage-limits 帮助文档](https://cursor.com/help/models-and-usage/usage-limits.md)：确认账户内存在两个独立的月用量池
+> 更新时间：2026-11（均在本机实测验证）。
 
 ---
 
-## 1. 接口协议：Connect RPC v1（JSON over HTTP），不是 gRPC-web
+## 第一部分：Cursor · Grok 用量接口与 Token
+
+### 1. 接口协议：Connect RPC v1（JSON over HTTP）
 
 | 项 | 值 |
 |---|---|
-| 协议 | **Connect RPC v1，JSON 传输**（不是 gRPC-web 二进制、不是 protobuf） |
-| 方法/路径 | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
-| 请求体 | `{}`（空对象） |
+| 协议 | **Connect RPC v1，JSON 传输** |
+| 主端点 | `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage` |
+| 辅助端点 | `POST .../GetPlanInfo`、`POST .../GetAggregatedUsageEvents` |
 | 鉴权 | `Authorization: Bearer <accessToken>` |
+| 必需头 | `Content-Type: application/json`、`Connect-Protocol-Version: 1` |
 
-### 请求头（实测有效）
+### 2. 双用量池语义（官方口径）
 
+依据 Cursor 官方文档（`usage-limits` / `pricing`），订阅套餐只有两个月用量池：
+
+| 用量池 | 百分比字段 | 美元花费来源 |
+|---|---|---|
+| **Cursor Models**（第一方：Grok / Composer） | `planUsage.autoPercentUsed` | `GetAggregatedUsageEvents` 中 `tier == 2` 模型 `totalCents` 求和 |
+| **Other Models**（第三方：Claude / GPT 等） | `planUsage.apiPercentUsed` | `GetAggregatedUsageEvents` 中 `tier == 1` 模型 `totalCents` 求和 |
+
+归属优先级：服务端 `tier` 字段（权威） → `autoBucketModels` 清单 → 名称前缀（`cursor-`/`composer`/`vega`/`grok`）。
+
+### 3. Token 来源与存储
+
+- **自动读取（默认）**：`~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（SQLite `ItemTable`：`cursorAuth/accessToken`、`cachedEmail`、`stripeMembershipType`），严格 `SQLITE_OPEN_READONLY` 只读。
+- **手动配置**：保存在 macOS 钥匙串 `com.ggusage.menubar`（兜底 `~/Library/Application Support/GGUsage/config.json`，`chmod 600`），并兼容只读回退旧版 `com.cursorusage.menubar`。
+
+---
+
+## 第二部分：Antigravity 2.0 桌面端订阅配额与 Token 消耗
+
+Antigravity 2.0 的配额与本地消耗采用**双源互补**架构：
+
+### 1. 官方订阅配额与 AI Credits：`agy` CLI 非交互 JSON 模式
+
+Google 在 Antigravity CLI `v1.1.11+` 中正式提供了非交互用量报告命令（本机实测 `agy v1.5.18`）：
+
+```bash
+AGY_CLI_DISABLE_AUTO_UPDATE=true agy -p /usage --output-format json --print-timeout 30s
+AGY_CLI_DISABLE_AUTO_UPDATE=true agy -p /credits --output-format json --print-timeout 25s
 ```
-Authorization: Bearer <accessToken>
-Content-Type: application/json
-Connect-Protocol-Version: 1
-Accept: application/json
-User-Agent: cursorusage-menubar/0.1   (可选)
-```
 
-`Connect-Protocol-Version: 1` 是关键：它告诉服务端走 Connect JSON 协议而非二进制。不带它可能返回协议不匹配错误。
-
-### 本机实测响应（Ultra 账户，字段即真实形态）
+- **零 Token 消耗**：实测返回 `"num_turns": 0`, `"duration_seconds": 0`, `"usage": {"total_tokens": 0}`，不发送任何模型提示词，不消耗订阅配额。
+- **与 Antigravity 2.0 桌面端同源**：桌面端与 `agy` CLI 共享同一 Google 账号的订阅配额池，桌面端对话消耗会实时反映到 `/usage` 的 `remaining_fraction` 与 `reset_time` 中。
+- **返回结构（本机实测）**：
 
 ```jsonc
 {
-  "billingCycleStart": "1786904477000",        // 周期开始，unix 毫秒（字符串）
-  "billingCycleEnd": "1789582877000",          // 周期结束，unix 毫秒（字符串）
-  "planUsage": {
-    "totalSpend": 19876,                       // 已用总额（美分，= includedSpend + bonusSpend）
-    "includedSpend": 19876,                    // 计入套餐限额的用量（美分）
-    "remaining": 20124,                        // 剩余（美分 = limit - includedSpend）
-    "limit": 40000,                            // 套餐包含额度（美分，Ultra = $400）
-    "remainingBonus": false,
-    "bonusTooltip": "We work with model providers ...",
-    "autoPercentUsed": 2.9444999999999997,     // ★ Cursor Models 池用量 %（池额度 ≈ $2000）
-    "apiPercentUsed": 27.974,                  // ★ Other Models 池用量 %（池额度 ≈ $500）
-    "totalPercentUsed": 7.9504                 // 总池用量 %（auto+API 池 ≈ $2500，含 bonus；非买断额度口径）
-  },
-  "spendLimitUsage": { "limitType": "user" },  // 按量付费预算（有值时才有 pooled/individual 字段）
-  "displayThreshold": 200,                     // 阈值（万分之几，200 = 2%，推断用于告警）
-  "enabled": true,
-  "displayMessage": "You've used 50% of your included usage",
-  "autoModelSelectedDisplayMessage": "You've used 8% of your included total usage",
-  "namedModelSelectedDisplayMessage": "You've used 28% of your included API usage",
-  "autoBucketModels": ["default","composer-1.5","composer-2","composer-2.5","vega","vega-medium", "...", "cursor-grok-4.5", "grok-4.5", "..."]  // 自动模式 = Cursor 自家模型清单
+  "status": "SUCCESS",
+  "num_turns": 0,
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "description": "Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Argon, Gemini 4 Hydrogen, ...",
+          "buckets": [
+            {
+              "id": "gemini-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remaining_fraction": 0.973,
+              "reset_time": "2026-12-03T12:05:23Z"
+            },
+            {
+              "id": "gemini-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remaining_fraction": 0.892,
+              "reset_time": "2026-11-26T17:05:23Z"
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            { "id": "3p-weekly", "window": "weekly", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z" },
+            { "id": "3p-5h",     "window": "5h",     "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z" }
+          ]
+        }
+      ]
+    }
+  }
 }
 ```
 
-`planInfo`（辅助端点 `POST .../GetPlanInfo`，同样的三个头）实测返回：
+- **关键边界处理**：
+  1. **防自动更新**：必须注入 `AGY_CLI_DISABLE_AUTO_UPDATE=true`（小写字符串 `true`）。
+  2. **防后台弹浏览器**：在隔离临时目录内注入返回失败的 `open` 占位脚本到 `PATH` 最前并设 `BROWSER=/usr/bin/false`，避免未登录时后台轮询弹出 OAuth 浏览器窗口。
+  3. **哨兵重置时间**：未消耗的池会返回 `1970-01-01T00:00:00Z`，过滤 `< 2000-01-01` 视为“满额 / 无活动重置窗口”。
+  4. **Proto3 零值省略**：当某池完全耗尽（`remaining_fraction == 0`）时，proto3 JSON 可能省略该字段；结合 `response` TSV 文本中的 `0%` 或未来 `reset_time` 还原为 `100%` 已用。
+  5. **Credits 端点**：`/credits` 返回 `{"command":{"name":"credits","data":{"remaining_credits":0,"upgrade_uri":"..."}}}`，作为辅助数据展示。
 
-```json
-{ "planInfo": { "planName": "Ultra", "includedAmountCents": 40000, "price": "$200/mo",
-                "billingCycleEnd": "1789582877000", "planOwner": "PLAN_OWNER_STRIPE" } }
-```
+### 2. Antigravity 2.0 桌面端本地 Token 消耗：SQLite + Protobuf
 
-### Cursor models vs Other models 的字段拆分（核心结论）
+官方 `/usage` 仅提供百分比配额（按综合工作量折算），不返回原始 Token 数；而 Antigravity 2.0 桌面端与 CLI 会将每轮生成的精确 Token 计数保存在本地会话数据库中：
 
-**官方文档（2026-08 核实）** [usage-limits](https://cursor.com/help/models-and-usage/usage-limits.md) / [pricing](https://cursor.com/help/account-and-billing/pricing.md) / [models-and-pricing](https://cursor.com/docs/models-and-pricing.md)：
+- **桌面端目录**：`~/.gemini/antigravity/conversations/*.db`（支持 `GEMINI_CLI_HOME` 环境变量）
+- **CLI 目录**：`~/.gemini/antigravity-cli/conversations/*.db`（可在设置中勾选是否并入统计）
 
-> "Each Cursor plan includes **two** monthly usage pools"
-> - **Cursor Models**: Cursor Grok 4.6 / Grok 4.5 / Composer 2.5（第一方，"generous" included usage，实测池 ≈ **$2000**）
-> - **Other Models**: Third-party models, charged at model provider prices（Ultra = **$400** of API agent usage）
+#### 数据库表与 Protobuf 字段映射（参考 `ccusage` / `tokscale` 并在本机实测验证）
 
-**套餐只有这两个用量池，没有独立的 "included usage" 逻辑**。面板与菜单栏都只展现这两块：
+- `trajectory_metadata_blob.data`：`#2` → 会话创建时间 `Timestamp{#1: seconds, #2: nanos}`
+- `steps.metadata`：
+  - `#8` / `#1` → 步骤时间戳 `Timestamp`
+  - `#9` → `ModelUsage`（`#28` 为重试数组，每项 `#2` 为 `ModelUsage`）
+  - `#24` → `ModelInfo`（`#12` / `#8` 模型名，`#1` 模型枚举 ID）
+- `gen_metadata.data`：
+  - `#1` → `chatModel`：
+    - `#21`（首选显示名，如 `"Gemini 4 Neon (XHigh)"`）、`#19`（机器 ID）、`#3`（模型枚举 ID）
+    - `#4` → `ModelUsage`（`#17` 为重试数组，每项 `#2` 为 `ModelUsage`）
+    - `#9.#4` → 可选生成时间戳
+- `ModelUsage` 内部字段：
+  - `#1`：模型枚举 ID（**非 Token 数**）
+  - `#2`：新输入 Token（`input_tokens`）
+  - `#3`：总输出 Token（`total_output_tokens`）
+  - `#4`：缓存写入 Token（`cache_creation_tokens`）
+  - `#5`：缓存读取 Token（`cache_read_tokens`）
+  - `#9`：思考/推理 Token（`reasoning_tokens`）
+  - `#10`：可见文本输出 Token（`visible_output_tokens`）
+  - `#7` / `#11` / `#12`：`message_id` / `response_id` / `provider_assigned_message_id`（用于 `steps` 与 `gen_metadata` 合并去重，绝不重复计数）
 
-| 面板要展示的池 | 字段 | 语义依据 |
-|---|---|---|
-| **Cursor Models**（第一方：Grok 4.6/4.5、Composer） | `planUsage.autoPercentUsed` | 官方两池定义；实测池额度 ≈ **$2000**（tier2 花费 ÷ 百分比整除） |
-| **Other Models**（第三方，按厂商价格计费） | `planUsage.apiPercentUsed` | 官方两池定义；Ultra 含 **$400**（tier1 花费 ÷ 百分比 ≈ $500 = $400 官方额度 + 模型厂商赠送 bonus） |
-| 菜单栏标题 | `{auto}%/{api}%`（如 `7%/45%`） | 两池百分比即官方 Dashboard 的用量口径 |
+#### macOS SQLite WAL 只读注意点
 
-- 交叉验证 1（omarchy 生产 collector）：`autoPercentUsed → label "Cursor Models"`，`apiPercentUsed → label "Other Models"`。
-- 交叉验证 2（接口自述消息）：`namedModelSelectedDisplayMessage`（"…of your included API usage"，45%）对应 apiPercentUsed；`displayMessage`（"…of your included usage"，92%）是 in-app 提示的另一口径（includedSpend/limit），**不是独立用量池**，面板不展示。
-- `totalPercentUsed` 是两池合计 ÷ 总池（≈ $2500，含 bonus）的参考值，UI 不展示。
-
-### 两个池的美元拆分：来自 `GetAggregatedUsageEvents`（重要补充）
-
-`planUsage` 里没有 per-pool 美元字段（`autoSpend`/`apiSpend`/`autoLimit`/`apiLimit` 实测缺失）。**per-pool 美元拆分通过聚合端点拿到**：
-
-```
-POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetAggregatedUsageEvents
-（同样的三个请求头，body {}）
-```
-
-响应（本机实测）：
-
-```jsonc
-{
-  "aggregations": [
-    { "modelIntent": "claude-fable-5-thinking-max", "totalCents": 12094.52587, "tier": 1, "inputTokens": "...", ... },
-    { "modelIntent": "cursor-grok-4.6-xhigh-fast",  "totalCents": 5556.84965,  "tier": 2, ... },
-    ...
-  ],
-  "totalInputTokens": "6410291",
-  "totalOutputTokens": "1295056",
-  "totalCostCents": ...
-}
-```
-
-**归属规则（权威标准 = `tier` 字段，2026-08 实测升级）**：`tier == 2` → Cursor Models 池（auto 池），`tier == 1` → Other Models 池（API 池）。数学验证：tier2 花费和 ÷ `autoPercentUsed` = $2000 整除、tier1 花费和 ÷ `apiPercentUsed` = $500 整除，与两池额度反推完全吻合。**`autoBucketModels` 清单并不完整**（实测不含 cursor-grok-4.6 系列，但其 tier=2 属 auto 池），只作 tier 缺失时的兜底，名称前缀（`cursor-`/`composer`/`vega`/`grok`）作最后兜底。
-
-**一致性验证（本机实测）**：`aggregations[].totalCents` 之和 = $198.77 ≈ `planUsage.totalSpend` = $198.76（误差 $0.01，四舍五入）。池拆分结果：Cursor Models **$58.89** / Other Models **$139.87**（tier 分组结果一致）。
-
-**池额度反推（推断，非接口直给）**：`池花费 ÷ 池百分比` 得出
-`Cursor Models 池 ≈ $2000`（$58.89 ÷ 2.9445%）、`Other Models 池 ≈ $500`（$139.87 ÷ 27.974%），两个值都整除得很干净，且 `totalPercentUsed` 分母 = $2500 时三者一致（19876/250000 = 7.95%）。结合官方文档：**Other Models 官方额度 = $400**（Ultra pricing），实测分母 $500 = $400 + 模型厂商赠送的 bonus；Cursor Models 官方只写 "generous"，实测 ≈ $2000。这些池额度不用于 UI 展示。
-
-### 金额口径小结
-
-| 数据 | 来源 | 单位 |
-|---|---|---|
-| 每池美元花费 | `GetAggregatedUsageEvents.aggregations[].totalCents` 按 `tier` 归属求和 | 分 |
-| 每池百分比 | `planUsage.autoPercentUsed` / `apiPercentUsed` | % |
-| 菜单栏标题 | `{auto}%/{api}%` | — |
-| 参考（UI 不展示） | `planUsage.totalPercentUsed`（两池合计 ÷ 含 bonus 总池）、`includedSpend/limit`（官方 in-app 提示口径） | % |
-
-### 其他探测过的端点（本机实测）
-
-| 端点 | 结果 | 备注 |
-|---|---|---|
-| `POST .../GetPlanInfo` | 200，planName/price/includedAmountCents | 用于显示套餐名 |
-| `POST .../GetAggregatedUsageEvents` | 200，per-model `totalCents` 聚合 | **两个池美元拆分的来源** |
-| `POST .../GetUsageLimitPolicyStatus` | 200，`{canConfigureSpendLimit:true}` | 按量付费开关 |
-| `POST .../GetUsageLimitStatusAndActiveGrants` | 200，on-demand 限额建议 | 按量付费相关 |
-| `GET https://api2.cursor.sh/auth/usage` | 200，`{"gpt-4":{"numRequests":0,...},"startOfMonth":...}` | legacy request-based 形态，本账户基本为空（Enterprise 账户主要用这个） |
-| `GET https://api2.cursor.sh/api/usage/summary` | 404 | 不存在 |
+Antigravity 干净关闭对话后会删除 `-wal` / `-shm` sidecar，macOS 系统 SQLite 对无 sidecar 的 WAL 文件直接 `SQLITE_OPEN_READONLY` 可能报 `unable to open database file`。GGUsage 在确认不存在 `-wal` 文件的前提下，对这类文件回退使用 `file:<encoded>?immutable=1` 只读打开，既成功读取又绝不生成 sidecar 或修改原库。
 
 ---
 
-## 2. token 从哪来
+## 第三部分：已知限制与优雅降级
 
-### 主来源：Cursor 桌面端本地状态库（SQLite）
-
-```
-~/Library/Application Support/Cursor/User/globalStorage/state.vscdb
-（Windows: %APPDATA%\Cursor\... ; Linux: ~/.config/Cursor/...）
-```
-
-表 `ItemTable`，键值对：
-
-| key | 内容 |
-|---|---|
-| `cursorAuth/accessToken` | **JWT Bearer token**（本机实测：HS256，`aud=https://cursor.com`，`iss=https://authentication.cursor.sh`，签发 2026-08-19、exp 2026-10-16，**约 2 个月有效期**） |
-| `cursorAuth/refreshToken` | 刷新凭证 |
-| `cursorAuth/cachedEmail` | 账户邮箱 |
-| `cursorAuth/stripeMembershipType` | 套餐档位（pro/ultra…） |
-| `cursorAuth/stripeSubscriptionStatus` | 订阅状态 |
-
-### 次来源：Cursor CLI keychain（`cursor-access-token` / `cursor-refresh-token`）
-
-### 刷新机制（来源：OpenTokenUsage 文档；**未本机实测**，避免轮换 token 影响用户当前 Cursor 会话）
-
-```
-POST https://api2.cursor.sh/oauth/token
-Content-Type: application/json
-{ "grant_type": "refresh_token",
-  "client_id": "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB",
-  "refresh_token": "<refreshToken>" }
-→ 200 { "access_token": "<new jwt>", "id_token": "...", "shouldLogout": false }
-→ 无效时 { "access_token": "", ..., "shouldLogout": true }
-```
-
-`client_id: KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB` 是 Cursor 官方客户端 ID（两个独立实现一致）。刷新后把新 access token 写回来源。
-
-### 结论（对本项目）
-
-token 有效期长（约 2 个月），**手动粘贴 accessToken 到设置里即可长期使用**；同时支持“自动从 Cursor 本地读取”（每次打开面板读最新 token，无需手动维护）。
-
----
-
-## 3. token 如何安全存放
-
-| 方案 | 说明 | 本项目采用 |
-|---|---|---|
-| **macOS 钥匙串**（Security framework，`kSecClassGenericPassword`，`kSecAttrAccessibleAfterFirstUnlock`） | 系统级加密，随用户解锁，非沙箱应用无需额外授权 | ✅ 首选（设置里“保存到钥匙串”） |
-| 本地配置文件兜底 | `~/Library/Application Support/CursorUsage/config.json`，**chmod 600**，路径在仓库外 | ✅ 兜底（钥匙串不可用时） |
-| Cursor 本地状态库自动读取 | `SQLITE_OPEN_READONLY` 只读打开 + `busy_timeout`，**只读不回写**，避免破坏 Cursor 自身状态 | ✅ 默认模式 |
-| 写进仓库 / 打印日志 | 绝对禁止 | ❌ |
-
-安全原则：**accessToken 绝不写入仓库**（`.gitignore` 已排除 `token.txt`、`*.token`；配置/钥匙串都在仓库外路径）；代码里不打印 token 本身；HTTP 仅走 HTTPS。
-
----
-
-## 4. 不确定点（明确列出）
-
-1. **接口无官方公开文档**，字段可能随时变化（已做防御性解析：字段缺失/非数值时优雅降级）。
-2. **per-pool 美元拆分无直给字段**，由 `GetAggregatedUsageEvents` 按模型归属求和得到（本机已验证合计与 `totalSpend` 一致）；归属以服务端 **`tier` 字段为准**（tier=2 auto 池 / tier=1 API 池），`autoBucketModels` 与名称前缀仅作兜底。
-3. **池额度（$2000/$500）为反推推断**，非接口直给；UI 不将其当作硬数据展示。**面板 Included 行改用 `includedSpend/limit` 口径**（与官方 displayMessage 一致），`totalPercentUsed`（含 bonus 总池口径）仅作参考、不与买断额度金额并排展示。
-4. **刷新端点未 live 验证**（怕轮换 token 影响用户 Cursor 会话）；实现中作为 401 时的可选兜底，默认不启用。
-5. `displayThreshold`/`enabled` 的确切语义是推断（阈值告警），未影响主功能。
-6. Pro 旧版 request-based 账户的响应可能不带 `planUsage` 金额字段（本实现按百分比 + 缺失降级处理）。
+1. **两端完全解耦**：仅使用 Cursor 或仅使用 Antigravity 2.0 的用户，未安装/未登录的一端会给出友好提示，不影响另一端正常工作与菜单栏显示。
+2. **未安装 `agy` CLI 时**：本地 Antigravity 2.0 桌面端对话库 Token 消耗仍可正常扫描显示；安装并登录 `agy` 后即可补全实时 5h/周订阅配额。
+3. **非官方接口稳定性**：Cursor Connect RPC 与本地 Protobuf 字段均可能随客户端更新演进，所有解码路径均做了防御性容错与降级处理。

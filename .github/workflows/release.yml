@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    name: Build & Release
+    name: Build & Release GGUsage
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
         run: |
           VERSION=$(cat VERSION)
           gh release create "v${VERSION}" \
-            build/CursorUsage-${VERSION}-macOS.zip \
-            build/CursorUsage-${VERSION}-macOS.dmg \
-            --title "CursorUsage v${VERSION}" \
+            build/GGUsage-${VERSION}-macOS.zip \
+            build/GGUsage-${VERSION}-macOS.dmg \
+            --title "GGUsage v${VERSION}" \
             --notes "$(cat .github/RELEASE_NOTES.md)"

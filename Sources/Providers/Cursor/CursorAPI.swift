@@ -1,22 +1,21 @@
 import Foundation
 
-// MARK: - 响应模型（字段名与接口一致，均为 camelCase）
+// MARK: - Cursor Connect RPC v1 响应模型
 
 struct PlanUsage: Codable {
     var totalSpend: Double?
-    /// 计入套餐买断额度的用量（美分）；displayMessage 的 92% = includedSpend / limit
+    /// 计入套餐买断额度的用量（美分）
     var includedSpend: Double?
     var bonusSpend: Double?
     var remaining: Double?
     var limit: Double?
     var remainingBonus: Bool?
     var bonusTooltip: String?
-    /// Cursor Models 池用量 %（Cursor 自家模型池，实测分母 ≈ $2000，含 bonus 构成的池额度）
+    /// Cursor Models 池用量 %（第一方 Grok / Composer 池）
     var autoPercentUsed: Double?
-    /// Other Models 池用量 %（第三方 API 模型池，实测分母 ≈ $500）
+    /// Other Models 池用量 %（第三方 Claude / GPT 等 API 池）
     var apiPercentUsed: Double?
-    /// 两池合计 / 总池（auto 池 + API 池 ≈ $2500，含 bonus）——不是「$400 买断额度」的口径，
-    /// 展示金额（已用/限额/剩余）时应使用 includedSpend/limit，勿与此混用
+    /// 两池合计 / 总池参考值
     var totalPercentUsed: Double?
 }
 
@@ -55,9 +54,7 @@ struct PlanInfoResponse: Codable {
 }
 
 /// GetAggregatedUsageEvents —— 按模型的当前周期聚合用量。
-/// 实测:aggregations[].totalCents 之和 == planUsage.totalSpend(精确一致)。
-/// 池归属的权威字段是 `tier`：tier=2 → Cursor Models(auto 池)，tier=1 → Other Models(API 池)。
-/// 实测验证：tier2 花费 ÷ autoPercentUsed ≈ $2000 池、tier1 花费 ÷ apiPercentUsed ≈ $500 池。
+/// 归属权威字段是 `tier`：tier == 2 → Cursor Models (Grok/Composer)；tier == 1 → Other Models。
 struct AggregatedUsageEventsResponse: Codable {
     var aggregations: [AggregationRow]?
     var totalInputTokens: String?
@@ -72,7 +69,7 @@ struct AggregatedUsageEventsResponse: Codable {
         var cacheWriteTokens: String?
         var cacheReadTokens: String?
         var totalCents: Double?
-        /// 池归属：1 = Other Models(第三方 API 池)，2 = Cursor Models(auto 池)
+        /// 池归属：1 = Other Models（第三方 API 池），2 = Cursor Models（Grok/Composer 第一方池）
         var tier: Int?
 
         var modelLabel: String {
@@ -82,7 +79,6 @@ struct AggregatedUsageEventsResponse: Codable {
     }
 }
 
-/// Connect 错误响应(非 2xx 时返回,如 401 → {"code":"unauthenticated","message":...})
 struct ConnectErrorEnvelope: Codable {
     var code: String?
     var message: String?
@@ -97,25 +93,24 @@ enum CursorAPIError: LocalizedError {
         switch self {
         case .httpStatus(let code, let body):
             if code == 401 {
-                return "Token 无效或已过期(HTTP 401)。请在 ⚙️ 设置中更新 accessToken(或点“自动读取 Cursor 本地”)。"
+                return "Token 无效或已过期（HTTP 401）。请在 ⚙️ 设置中更新 accessToken 或点“自动读取 Cursor 本地”。"
             }
             let preview = String(body.prefix(120))
             return "HTTP \(code) \(preview)"
         case .invalidResponse:
             return "响应不是合法 JSON"
         case .timeout:
-            return "请求超时(25s)"
+            return "请求超时（25s）"
         }
     }
 }
 
 // MARK: - Connect RPC v1 (JSON over HTTP) 客户端
 
-struct CursorAPI {
+final class CursorAPI {
     let baseURL = URL(string: "https://api2.cursor.sh")!
 
-    /// 单例 session：ephemeral 不落盘缓存；必须长期持有——每次新建的 URLSession 若在
-    /// 请求完成前被释放，async/await 的 continuation 可能永远不恢复(表现为面板一直转圈)。
+    /// 单例 session：ephemeral 不落盘缓存，长期持有避免 continuation 挂起
     private let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 20
@@ -131,7 +126,7 @@ struct CursorAPI {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("cursorusage-menubar/0.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("ggusage-menubar/1.0", forHTTPHeaderField: "User-Agent")
         req.httpBody = Data("{}".utf8)
         req.timeoutInterval = 20
         return req
@@ -151,17 +146,14 @@ struct CursorAPI {
         return decoded
     }
 
-    /// POST /aiserver.v1.DashboardService/GetCurrentPeriodUsage
     func fetchPeriodUsage(token: String) async throws -> PeriodUsage {
         try await post(path: "aiserver.v1.DashboardService/GetCurrentPeriodUsage", token: token, as: PeriodUsage.self)
     }
 
-    /// POST /aiserver.v1.DashboardService/GetPlanInfo
     func fetchPlanInfo(token: String) async throws -> PlanInfoResponse? {
         try? await post(path: "aiserver.v1.DashboardService/GetPlanInfo", token: token, as: PlanInfoResponse.self)
     }
 
-    /// POST /aiserver.v1.DashboardService/GetAggregatedUsageEvents
     func fetchAggregatedUsageEvents(token: String) async throws -> AggregatedUsageEventsResponse {
         try await post(path: "aiserver.v1.DashboardService/GetAggregatedUsageEvents", token: token, as: AggregatedUsageEventsResponse.self)
     }

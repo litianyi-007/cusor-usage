@@ -1,67 +1,39 @@
-# CursorUsage — Product Description · 产品说明
+# GGUsage — Product Description · 产品说明
 
-> 双语产品描述：可用于应用商店/发布页/项目简介。Bilingual listing copy.
-> CursorUsage is an unofficial tool and is not affiliated with, endorsed by, or connected to Cursor (Anysphere, Inc.).
-> 本工具为个人开发，与 Cursor / Anysphere 无任何隶属或背书关系。
+> 双语产品描述：可用于发布页与项目简介。Bilingual listing copy.
+> GGUsage is an unofficial tool and is not affiliated with, endorsed by, or connected to Cursor or Google.
+> 本工具为个人开源工具，与 Cursor 或 Google 无任何隶属或背书关系。
 
 ---
 
 ## English
 
-**Name:** CursorUsage
-**Tagline:** Your Cursor usage, one click away in the macOS menu bar.
+**Name:** GGUsage (*Grok & Antigravity Usage*)
+**Tagline:** Grok (Cursor) & Antigravity 2.0 usage, one click away in the macOS menu bar.
 
 **Short description (one-liner):**
-A lightweight, native macOS menu bar app that shows your Cursor plan usage in real time — Cursor Models and Other Models pools, in dollars and percent.
+A lightweight, native macOS Liquid Glass menu bar monitor for both **Cursor (Grok)** and **Antigravity 2.0 (Gemini)** — live subscription quotas, dollar spend, reset countdowns, and local Desktop token consumption at a glance.
 
 **What it does:**
-CursorUsage lives quietly in your menu bar and polls Cursor's billing-cycle usage on demand. Click the icon and a compact panel opens with:
+GGUsage lives quietly in your macOS menu bar with a vibrant dual-**G** icon (`C 0%/0% · A 11%/3%`). Click it to open a compact Liquid Glass panel with **Overview**, **Cursor**, and **Antigravity** tabs:
 
-- **Cursor Models** usage — percent (`autoPercentUsed`) and exact dollar spend this cycle (derived per-model from Cursor's usage aggregation endpoint; verified to sum exactly to `planUsage.totalSpend`).
-- **Other Models** usage — same, for third-party models (Claude / GPT, etc.).
-- **Included total** — used / limit / remaining allowance in USD, plus combined percent.
-- **Top models by spend**, billing cycle dates with a "resets in N days" countdown, and on-demand (pay-as-you-go) budget when present.
-- **Token settings** — paste an access token and save it to the macOS Keychain, or simply let the app auto-read Cursor's local login state. The token never leaves your machine and is never stored in the repository.
-
-**Why you'd want it:**
-Cursor's in-app usage page is a few clicks away; CursorUsage puts the numbers in the menu bar — refreshed automatically (on open, every 60 s while open, every 5 min in background) — so you can spot runaway spend before your monthly allowance runs out.
-
-**Tech highlights:**
-Pure Swift (AppKit + SwiftUI), zero third-party dependencies, single lightweight binary, `LSUIElement` menu-bar-only app (no Dock icon), Connect RPC v1 (JSON over HTTP) client, Keychain-backed token storage with a 600-perm file fallback outside the repo.
-
-**Target users:** Cursor Pro / Pro Plus / Ultra (usage-based) users on macOS who want a quick, always-visible view of their included usage.
-
-**System requirements:** macOS 12+, Xcode command-line tools for building from source.
-
-**Privacy:** No telemetry, no analytics, no network calls except to Cursor's own `api2.cursor.sh` endpoints with your token.
+- **Cursor · Grok**: Real-time **Cursor Models** (first-party Grok / Composer pool) and **Other Models** (third-party pool) percentages & exact dollar spend, Top models by spend, billing cycle countdown, and on-demand limits.
+- **Antigravity 2.0 · Gemini**: Real-time **5-hour window** and **Weekly** subscription quotas + reset countdowns across **Gemini Models**, **Claude & GPT**, and dynamic groups, **AI Credits** balance (via official zero-token `agy -p /usage` & `/credits`), plus **Desktop local token consumption** (Today / 7-day / All-time, Input / Output / Thinking / Cache Read, and Top models parsed read-only from `~/.gemini/antigravity/conversations/*.db`).
+- **Privacy & zero dependencies**: Pure Swift (AppKit + SwiftUI + Security + SQLite3), Keychain-backed credentials (`com.ggusage.menubar`, seamless read fallback from legacy `CursorUsage`), strictly read-only SQLite access, no telemetry.
 
 ---
 
 ## 中文
 
-**名称：** CursorUsage
-**标语：** 菜单栏一键查看 Cursor 用量。
+**名称：** GGUsage（寓意：**G**rok & Anti**g**ravity 消耗）
+**标语：** 菜单栏一键掌握 Grok (Cursor) 与 Antigravity 2.0 双端订阅消耗。
 
 **一句话简介：**
-原生 macOS 菜单栏小工具，实时展示 Cursor 套餐用量——Cursor Models 与 Other Models 两个池，金额与百分比一目了然。
+零依赖原生 macOS 液态玻璃菜单栏监控工具，同屏展示 **Cursor (Grok)** 双池额度与 **Antigravity 2.0 (Gemini)** 桌面端订阅配额、重置倒计时与真实 Token 消耗明细。
 
-**功能说明：**
-CursorUsage 常驻菜单栏，按需拉取当前计费周期的用量。点击图标弹出紧凑面板：
+**功能亮点：**
+GGUsage 以抽象派双 **G** 图标常驻菜单栏，实时显示双端百分比（如 `C 0%/0% · A 11%/3%`，支持在设置中切换为双端 / 仅 Cursor / 仅 Antigravity / 仅图标）。点击展开液态玻璃面板，内置**总览 / Cursor / Antigravity** 三页签：
 
-- **Cursor Models 用量**——本周期百分比（`autoPercentUsed`）与精确美元花费（按模型从 Cursor 用量聚合接口归属求和，实测合计与 `planUsage.totalSpend` 分毫不差）。
-- **Other Models 用量**——同样的口径，针对第三方模型（Claude / GPT 等）。
-- **合计用量**——已用 / 限额 / 剩余美元金额 + 综合百分比。
-- **Top 模型**（按花费）、计费周期起止与“N 天后重置”倒计时、按量付费预算（有值时）。
-- **Token 设置**——粘贴 accessToken 保存到 macOS 钥匙串，或直接自动读取 Cursor 本地登录态。token 不离开本机、绝不写入仓库。
-
-**适用场景：**
-Cursor 应用内的用量页需要多步跳转；CursorUsage 把数字放到菜单栏——自动刷新（打开即拉取、打开期间每 60 秒、后台每 5 分钟）——让你在月额度耗尽前及时发现异常消耗。
-
-**技术亮点：**
-纯 Swift（AppKit + SwiftUI）零第三方依赖、单文件轻量二进制、`LSUIElement` 纯菜单栏应用（无 Dock 图标）、Connect RPC v1（JSON over HTTP）客户端、钥匙串存储 token 并提供仓库外 600 权限文件兜底。
-
-**目标用户：** macOS 上的 Cursor Pro / Pro Plus / Ultra（按量计费）用户，希望随时可见自己的套餐用量。
-
-**系统要求：** macOS 12+，源码构建需要 Xcode 命令行工具。
-
-**隐私：** 无遥测、无统计、除使用你的 token 调用 Cursor 官方 `api2.cursor.sh` 端点外不做任何网络请求。
+- **Cursor · Grok**：实时展示 **Cursor Models**（第一方 Grok / Composer 池）与 **Other Models**（第三方池）百分比与精确美元花费、Top 模型、计费周期倒计时与按量付费预算。
+- **Antigravity 2.0 · Gemini**：通过官方零 Token 消耗的 `agy -p /usage --output-format json` 与 `/credits` 实时读取 **Gemini Models**、**Claude & GPT** 等池的 **5 小时窗口 / 每周配额**、重置倒计时与 **AI Credits**；同时只读解析 `~/.gemini/antigravity/conversations/*.db`，毫秒级展示桌面端**今日 / 近 7 天 / 累计** Token 消耗（含新输入、输出、思考、缓存读与 Top 模型）。
+- **零依赖与隐私安全**：纯 Swift 实现，macOS 26+ 原生 `glassEffect` 液态玻璃（低版本自动回退），钥匙串加密保存（兼容旧版 `CursorUsage` 配置），所有本地数据库严格只读、无任何遥测。

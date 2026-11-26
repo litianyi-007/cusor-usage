@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    name: Build (macOS)
+    name: Build GGUsage (macOS)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4

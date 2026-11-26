@@ -1,95 +1,91 @@
-# 实现方案
+# GGUsage 架构与实现方案
 
-## 技术选型：原生 Swift（AppKit + SwiftUI），零第三方依赖
+## 1. 项目重组与命名
 
-| 备选 | 结论 |
-|---|---|
-| **原生 Swift**（NSStatusItem + NSPopover + SwiftUI 面板） | ✅ 采用：单二进制、无运行时依赖、系统原生菜单栏体验、钥匙串/SQLite 直接走系统框架（Security / SQLite3），swiftc 直接编译（本机已装 Xcode，已验证可编译） |
-| Electron / Tauri | 太重，几百 MB 运行时，为一个小面板不值 |
-| Python + rumps | 依赖 PyObjC 安装，且 rumps 只有菜单下拉、无原生 popover 面板体验 |
-| Swift Package / Xcode 工程 | 不必要；单目录多文件 + swiftc 足够 |
+**GGUsage** 由原单文件平铺结构的 `CursorUsage` 重组而来，寓意 **Grok & Antigravity** 双端订阅消耗监控：
+- **第一个 G — Grok (Cursor)**：监控 Cursor 套餐两个官方用量池（`Cursor Models` 第一方 Grok/Composer 池、`Other Models` 第三方 API 池）、精确美元花费、Top 模型与计费周期。
+- **第二个 G — Antigravity (Google Gemini)**：监控 Antigravity 2.0 桌面端与 CLI 共享的订阅配额（5 小时滚动窗口 + 每周配额 + 重置倒计时 + AI Credits），并直接读取 Antigravity 2.0 桌面端本地会话 SQLite 数据库呈现真实 Token 消耗明细（今日 / 近 7 天 / 累计，含新输入、输出、思考、缓存读与 Top 模型）。
 
-目标系统：macOS 12+（本机 26.6）。应用以 `LSUIElement` 打包（无 Dock 图标、纯菜单栏常驻），ad-hoc 签名本地运行。
+## 2. 技术选型：零第三方依赖原生 Swift
 
-## 文件结构
+- **技术栈**：纯 Swift（`AppKit` + `SwiftUI` + `Security` + `SQLite3`），无需 SPM/Xcode 工程与任何外部依赖，由 `Makefile` 通过 `find Sources -name '*.swift'` 一次性编译为单二进制 `GGUsage.app`。
+- **系统目标**：macOS 12+（macOS 26+ 原生启用 Liquid Glass `.glassEffect`；macOS 12–25 自动回退经典卡片）。`LSUIElement = true`，纯菜单栏常驻，无 Dock 图标。
 
-```
-cursor-usage/
-├── RESEARCH.md              调研结论（接口协议/响应解析/token 存放）
-├── DESIGN.md                本文件
-├── README.md                双语说明（截图/功能/启动/FAQ）
-├── DESCRIPTION.md           双语产品描述
-├── LICENSE                  MIT
-├── Makefile                 build / app / selfcheck / screenshots / run 目标
-├── run.sh                   一键：构建 + 打包 + open
-├── Sources/
-│   ├── main.swift           入口：--selfcheck / --screenshot / --icon / --icns / GUI
-│   ├── SelfCheck.swift      无头自测：token 解析 → 真实 API → 钥匙串/文件存取
-│   ├── AppDelegate.swift    状态栏图标、popover 开关、后台定时刷新
-│   ├── CursorAPI.swift      Connect JSON 客户端 + Codable 模型（GetCurrentPeriodUsage / GetPlanInfo / GetAggregatedUsageEvents）
-│   ├── TokenStore.swift     钥匙串(首选) + 600 配置文件(兜底) + Cursor 本地只读自动读取
-│   ├── PanelModel.swift     面板状态机（@MainActor ObservableObject）+ 双池美元拆分
-│   ├── UsagePanel.swift     SwiftUI：用量面板（Cursor/Other 双池 + 合计 + 周期 + 设置区）
-│   └── Screenshot.swift     产品截图（--screenshot）与 App 图标生成（--icon / --icns）
-├── docs/screenshots/        产品截图（真实数据渲染，README 引用）
-└── build/                   （生成物，已 gitignore）
-```
+## 3. 重组后的模块划分
 
-## 关键设计
-
-### 数据流
-
-```
-点击状态栏图标
-  → popover 弹出，触发 refresh()
-  → TokenStore.resolveToken() 依次尝试：
-      1) 钥匙串手动 token（设置里保存的，优先级最高）
-      2) 本地配置文件兜底 token
-      3) Cursor 本地 state.vscdb 只读读取 cursorAuth/accessToken（默认路径，自动模式）
-  → CursorAPI.fetchPeriodUsage(token)：
-      POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage
-      headers: Authorization: Bearer … / Content-Type: application/json
-               / Connect-Protocol-Version: 1
-      body: {}
-  → 解析 PeriodUsage（Codable）
-  → 面板渲染（官方语义：只有两个用量池，见 cursor.com/help/models-and-usage/usage-limits）：
-    Cursor Models = autoPercentUsed（第一方 Grok/Composer 池），
-    Other Models = apiPercentUsed（第三方池，Ultra 含 $400）；
-    池美元拆分 = GetAggregatedUsageEvents 按服务端 tier 归属（tier=2 → Cursor，tier=1 → Other）
-  → 状态栏标题同步显示两池百分比（如 “7%/45%”）
+```text
+Sources/
+├── App/                           应用入口、窗口生命周期、菜单栏挂载与定时器
+│   ├── main.swift
+│   ├── AppDelegate.swift
+│   └── Info.plist.template
+├── Core/                          跨 Provider 共享基础设施
+│   ├── Diagnostics.swift          NSLog + app.log
+│   ├── Formatting.swift           美元 / 百分比 / Token 缩写 / ISO-8601 / 倒计时
+│   ├── KeychainStore.swift        钥匙串 + 600 配置文件 + 旧版 CursorUsage 兼容回退
+│   └── UsageModels.swift          LoadPhase / PanelTab
+├── Providers/
+│   ├── Cursor/                    Cursor · Grok 提供方（Connect RPC v1 + SQLite 只读 auth）
+│   │   ├── CursorAPI.swift
+│   │   ├── CursorAuth.swift
+│   │   └── CursorProvider.swift
+│   └── Antigravity/               Antigravity 2.0 提供方（官方 agy JSON + 本地 SQLite Protobuf）
+│       ├── AntigravityModels.swift
+│       ├── AntigravityCLIClient.swift
+│       ├── AntigravityLocalHistory.swift
+│       └── AntigravityProvider.swift
+├── State/
+│   └── PanelModel.swift           @MainActor 双端并发状态机（缓存优先静默刷新）
+├── UI/                            SwiftUI + CoreGraphics 视觉层
+│   ├── BrandIcon.swift            双 G 抽象图标、Provider 迷你徽标、1024px .icns
+│   ├── MeterViews.swift           PanelBackdrop (Liquid Glass) / GlassCard / MeterRow / MetricPill
+│   ├── CursorSectionView.swift
+│   ├── AntigravitySectionView.swift
+│   ├── SettingsSectionView.swift
+│   └── UsagePanelView.swift
+└── Tools/                         无头自测与截图/图标工具
+    ├── SelfCheck.swift
+    └── Screenshot.swift
 ```
 
-自动刷新：**打开面板先显示缓存数据（上次拉取结果），再静默发请求更新**（无缓存时才显示 loading）；面板打开期间每 60s 刷新一次；后台每 5min 刷新一次（更新状态栏百分比）。有缓存时请求失败静默保留缓存，无缓存才显示错误 + 引导去设置；状态栏回到纯图标。
+## 4. 核心数据流与并发策略
 
-### 面板内容（SwiftUI，宽 ~330pt）
+```text
+点击菜单栏 GG 图标 / 定时刷新（打开 60s · 后台 5min）
+  └─ PanelModel.refresh() 并发派发两条独立流水线（缓存优先静默刷新，互不阻塞）
+      ├── [流水线 A · Cursor (Grok)]
+      │     1) CursorAuth.resolveToken()：GGUsage 钥匙串 → 旧版 CursorUsage 钥匙串 → 本地 600 配置 → Cursor state.vscdb 只读
+      │     2) CursorProvider.fetchPeriodUsageWithTimeout()：POST api2.cursor.sh/.../GetCurrentPeriodUsage（25s 硬超时）
+      │     3) 异步补充 GetPlanInfo 与 GetAggregatedUsageEvents（按 tier == 2 / 1 拆分双池美元与 Top 模型）
+      │
+      └── [流水线 B · Antigravity 2.0 (Gemini)]
+            1) AntigravityLocalHistory.scan()（后台线程 ~15ms）：
+               只读扫描 ~/.gemini/antigravity/conversations/*.db（桌面端）与 antigravity-cli/conversations/*.db（CLI），
+               对无 -wal 的干净 WAL 库自动回退 immutable=1 只读打开；极简 Protobuf wire 解析 steps.metadata + gen_metadata.data
+               并按 response_id / message_id 去重，立即输出今日 / 近 7 天 / 累计 Token 与 Top 模型。
+            2) AntigravityCLIClient.fetchQuotaSummary()：
+               在隔离临时目录执行官方 `agy -p /usage --output-format json`（零 token 消耗、AGY_CLI_DISABLE_AUTO_UPDATE=true、
+               阻断 open/BROWSER 弹窗、1 MiB 输出上限、35s 硬超时），解析 Gemini Models / Claude & GPT 等分组的 5h 与周配额。
+            3) 异步补充 `agy -p /credits --output-format json` 获取 AI Credits 余额。
+```
 
-- **视觉（macOS 26+）**：**液态玻璃（Liquid Glass）** —— 面板根视图挂 `PanelBackdrop` 修饰器：
-  - `glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))`（SwiftUI 原生 API，macOS 26+）：半透明玻璃随壁纸取色、自动玻璃描边与顶部高光、24pt 连续圆角；
-  - `.shadow` 柔和悬浮投影（`black 0.28 / radius 12 / y 6`）；**必须关闭 AppKit 窗口投影（`hasShadow = false`）**——全透明无边框窗口的 `hasShadow` 会在窗口外围渲染一圈实心黑框（实测确认），投影完全交给 SwiftUI `.shadow`；
-  - 窗口四周留透明边距（上 10 / 左右 20 / 下 24）容纳投影，`GlassHostingView.hitTest` 对边距返回 nil 实现**边距点击不进面板交互**；点击判定（外部点击关闭）用 `MenuPanel.glassScreenFrame`（扣除边距后的玻璃区域）；
-  - 定位上移 8pt（窗口顶与菜单栏底齐平，不压菜单栏，避免吞掉相邻状态栏项点击）：玻璃顶约 10pt 悬于菜单栏下方。
-  - **回退**：macOS 12–25 保持传统实心圆角卡片（`windowBackgroundColor` + 12pt 圆角）；`--screenshot` 模式因 ImageRenderer 无法合成 `glassEffect` 的 Metal 图层，改用拟真玻璃底（`.ultraThinMaterial` + 顶部高光 + 双层描边）。
-- **头部**：图标 + “Cursor 用量” + 套餐/邮箱（GetPlanInfo + 本地 cachedEmail）
-- **用量条 ×2（官方只有两个用量池，没有 included usage 逻辑）**：
-  - `Cursor Models` — autoPercentUsed（绿色→橙→红按阈值变色）；美元 = 聚合端点 `tier == 2` 求和
-  - `Other Models` — apiPercentUsed；美元 = `tier == 1` 求和
-  - 用量条为玻璃质感：半透明轨道（primary 0.10 + 细描边）+ 渐变填充 + 顶部高光 + 白色细描边
-- **周期**：`2026-08-16 → 2026-09-19 · 23 天后重置`
-- **按量付费**（有值时）：pooled / individual used·limit
-- **底部**：刷新按钮 · 更新时间 · 设置(⚙️) · 退出
-- **设置区**（面板内展开，不用独立 sheet，避免 transient popover 与 sheet 冲突）：
-  - SecureField 粘贴 token
-  - 保存到钥匙串 / 自动读取 Cursor 本地 / 清除
-  - 显示当前来源与提示文案（token 只存钥匙串或 600 权限文件，绝不入仓库）
+## 5. UI 与交互设计
 
-### 安全设计
+- **菜单栏标题**：支持 4 种模式（可在设置中即时切换并持久化）：
+  - `双端`（默认）：`C 0%/0% · A 11%/3%`（左侧 Cursor 两池 %，右侧 Antigravity 最高 5h% / 周%；仅一端可用时自动省略另一端）
+  - `仅 Cursor`：`0%/0%`
+  - `仅 Antigravity`：`11%/3%`
+  - `仅图标`：仅显示彩色双 G 图标
+- **三页签玻璃面板**（宽 `372pt`）：
+  - **总览**：一屏同时呈现 Cursor · Grok 双池卡片 + Antigravity 2.0 订阅配额（未消耗池自动折叠为单行）与本地 Token 摘要卡片。
+  - **Cursor**：完整展示 Cursor 两池、Top 5 模型、周期输入/输出 Token 与按量付费预算。
+  - **Antigravity**：完整展开所有模型分组（含组内模型列表）、5h 与周配额倒计时、AI Credits、近 7 天新输入/输出/思考/缓存读四维明细及 Top 5 本地模型。
+- **macOS 26 液态玻璃**：
+  - 窗口采用无边框 `NSPanel`（`hasShadow = false`），根视图挂载 `.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))` 与 SwiftUI `.shadow`；四周留透明边距并通过 `GlassHostingView.hitTest` 穿透点击。
+  - 截图模式（`--screenshot`）因 `ImageRenderer` 无法合成原生 Metal 玻璃图层与 AppKit 文本框，提供等比例深色拟真玻璃底与纯 SwiftUI 占位输入框，保证真实窗口与产品图均无异常渲染。
 
-- token 首选存 **macOS 钥匙串**（`kSecAttrAccessibleAfterFirstUnlock`，系统加密）
-- 兜底 `~/Library/Application Support/CursorUsage/config.json`（chmod 600，仓库外）
-- 自动读取 Cursor 本地状态库：`SQLITE_OPEN_READONLY` + `busy_timeout`，只读不回写
-- 全代码不打印 token；仓库 `.gitignore` 覆盖 `build/`、`token.txt`、`*.token`
+## 6. 安全与验证
 
-### 验证策略
-
-- `make selfcheck`（`--selfcheck` 无头模式）：真实调用本机 token + API，逐项打印 `[ok]/[warn]/[FAIL]`，可用于 CI/终端验证
-- `make run`：打包 .app 并 `open`，肉眼验证菜单栏入口与面板
+- **凭据隔离**：`SelfCheck` 使用独立测试 service（`com.ggusage.menubar.selfcheck`）与临时 `GGUSAGE_HOME` 目录验证读写，绝不覆盖用户真实钥匙串或配置。
+- **只读数据库访问**：Cursor `state.vscdb` 与 Antigravity 对话 `.db` 均以 `SQLITE_OPEN_READONLY` 打开，绝不回写，也不触发 WAL/SHM sidecar 生成。
+- **验证命令**：`make app && plutil -lint build/Info.plist && make selfcheck && make screenshots`。
