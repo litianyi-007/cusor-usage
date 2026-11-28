@@ -89,3 +89,19 @@ Sources/
 - **凭据隔离**：`SelfCheck` 使用独立测试 service（`com.ggusage.menubar.selfcheck`）与临时 `GGUSAGE_HOME` 目录验证读写，绝不覆盖用户真实钥匙串或配置。
 - **只读数据库访问**：Cursor `state.vscdb` 与 Antigravity 对话 `.db` 均以 `SQLITE_OPEN_READONLY` 打开，绝不回写，也不触发 WAL/SHM sidecar 生成。
 - **验证命令**：`make app && plutil -lint build/Info.plist && make selfcheck && make screenshots`。
+
+---
+
+## 7. Windows 原生版架构（`Windows/`）
+
+为在 Windows 10/11 上兼顾极致性能、真正透明感与丝滑动态动画，Windows 版采用零第三方依赖的 **C++20 + Win32 + Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite + Windows 11 DWM Acrylic** 架构，单文件 Release 产物约 `583 KB`：
+
+- **渲染与透明材质（`DwmGlass` + `FloatingHudWindow`）**：
+  - 使用 `WS_EX_NOREDIRECTIONBITMAP` + `IDXGISwapChain1(DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL)` 零拷贝提交至 `IDCompositionTarget`，并在 `WS_POPUP | WS_THICKFRAME` + `WM_NCCALCSIZE(0)` 下启用原生 `DWMSBT_TRANSIENTWINDOW`（液态亚克力）与 `DWMSBT_TABBEDWINDOW`（云母玻璃），同时提供 `PureFrostGlass` 逐像素 Alpha 胶囊模式。
+- **按需动效与 0% 闲置功耗（`Animation.h`）**：
+  - 阻尼弹簧物理引擎（`SpringValue`）驱动悬浮胶囊 ⇄ 展开面板尺寸变形、页签滑块与悬停高光；等宽数字滚动器（`RollingValue` + DirectWrite `tnum`）平滑过渡 Token 与百分比；弹簧全部收敛后自动 `KillTimer` 停止帧调度，静止待机 **0% CPU/GPU**。
+- **实时本地 Token 增量缓存（`AntigravityLocalHistory`）**：
+  - 严格通过系统内置 `winsqlite3.dll` 以只读（含无 `-wal` 时 `immutable=1`）方式解析会话库，按 `.db` + `.db-wal` 的 `(size, mtime)` 建立内存缓存，每 10 秒增量扫描检测实时 Token 增长并触发悬浮窗流光脉冲与 `+delta` 提示。
+- **系统托盘与独立设置页（`TrayIcon` + `SettingsWindow`）**：
+  - `Shell_NotifyIconW`（v4）按 DPI 矢量生成彩色双 G 图标，通过 `uxtheme` 深色模式启用 Windows 11 原生深色右键菜单并监听 `TaskbarCreated` 自动恢复；偏好设置页采用亚克力玻璃 Direct2D 控件 + 原生暗色 Win32 `EDIT`（完整支持中文输入法与剪贴板），支持 Windows 凭据管理器 + DPAPI 加密存储与 `HKCU\...\Run` 开机自启。
+- **验证命令**：`.\Windows\build.ps1 -Config Release -SelfCheck -Screenshots`。

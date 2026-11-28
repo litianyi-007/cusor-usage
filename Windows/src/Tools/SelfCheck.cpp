@@ -1,0 +1,235 @@
+#include "Tools/SelfCheck.h"
+#include "Core/ConfigStore.h"
+#include "Core/Formatting.h"
+#include "Providers/Antigravity/AntigravityProvider.h"
+#include "Providers/Cursor/CursorProvider.h"
+
+#include <windows.h>
+#include <objbase.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace gg {
+
+namespace {
+
+bool probeIsolatedCredMan(const ConfigStore& store) {
+    GUID g{};
+    CoCreateGuid(&g);
+    wchar_t target[128]{};
+    std::swprintf(target, 128, L"GGUsage/selfcheck-%08lX%04X", g.Data1, g.Data2);
+    std::string val = "probe-credman-ok-" + std::to_string(g.Data1);
+
+    bool saved = store.saveCursorTokenToCredMan(val, target);
+    auto loaded = store.loadCursorTokenFromCredMan(target);
+    bool cleared = store.clearCursorTokenFromCredMan(target);
+    return saved && loaded.has_value() && *loaded == val && cleared;
+}
+
+bool probeIsolatedDpapiConfig() {
+    wchar_t tmpBase[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, tmpBase);
+    GUID g{};
+    CoCreateGuid(&g);
+    wchar_t sub[128]{};
+    std::swprintf(sub, 128, L"ggusage-selfcheck-%08lX%04X", g.Data1, g.Data2);
+    std::wstring tmpDir = std::wstring(tmpBase) + sub;
+
+    SetEnvironmentVariableW(L"GGUSAGE_HOME", tmpDir.c_str());
+    ConfigStore tempStore;
+    std::string val = "probe-dpapi-ok-" + std::to_string(g.Data1);
+    bool saved = tempStore.saveCursorTokenToDpapiFile(val);
+    auto loaded = tempStore.loadCursorTokenFromDpapiFile();
+    bool cleared = tempStore.clearCursorTokenFromDpapiFile();
+
+    AppSettings s;
+    s.glassOpacity = 0.72f;
+    s.refreshIntervalSec = 120;
+    bool sSaved = tempStore.saveSettings(s);
+    auto sLoaded = tempStore.loadSettings();
+    bool sOk = sSaved && std::abs(sLoaded.glassOpacity - 0.72f) < 0.01f && sLoaded.refreshIntervalSec == 120;
+
+    SetEnvironmentVariableW(L"GGUSAGE_HOME", nullptr);
+    DeleteFileW((tmpDir + L"\\config.json").c_str());
+    RemoveDirectoryW(tmpDir.c_str());
+
+    return saved && loaded.has_value() && *loaded == val && cleared && sOk;
+}
+
+} // namespace
+
+int SelfCheck::run() {
+    std::vector<std::string> lines;
+    bool failed = false;
+
+    ConfigStore store;
+    CursorProvider cursorProvider(store);
+    AntigravityProvider agProvider(store);
+
+    lines.push_back("=== GGUsage Windows Self-Check (Grok / Cursor & Antigravity 2.0) ===");
+
+    // 1) Cursor (Grok)
+    lines.push_back("");
+    lines.push_back("[Cursor · Grok]");
+    auto resolved = cursorProvider.auth().resolveToken();
+    bool cursorOk = false;
+    switch (resolved.source) {
+        case CursorTokenSource::Manual:
+            lines.push_back("  [ok] token 来源：手动加密保存");
+            break;
+        case CursorTokenSource::Auto: {
+            std::string extra;
+            if (resolved.email) extra += " (email: " + *resolved.email + ")";
+            if (resolved.membership) extra += " (plan: " + *resolved.membership + ")";
+            lines.push_back("  [ok] token 来源：Cursor 本地自动读取" + extra);
+            break;
+        }
+        case CursorTokenSource::None:
+            lines.push_back("  [warn] 未找到 Cursor accessToken（无手动 token，也未检测到本机 Cursor 登录态）");
+            break;
+    }
+
+    if (resolved.token && !resolved.token->empty()) {
+        auto res = cursorProvider.api().fetchPeriodUsage(*resolved.token, 25000);
+        if (res.ok()) {
+            cursorOk = true;
+            const auto& usage = *res.value;
+            lines.push_back("  [ok] GetCurrentPeriodUsage HTTP 200");
+            if (usage.planUsage) {
+                char buf[128];
+                std::snprintf(buf, sizeof(buf), "  [ok] Cursor Models (autoPercentUsed): %.2f%%",
+                              usage.planUsage->autoPercentUsed.value_or(-1.0));
+                lines.push_back(buf);
+                std::snprintf(buf, sizeof(buf), "  [ok] Other Models (apiPercentUsed): %.2f%%",
+                              usage.planUsage->apiPercentUsed.value_or(-1.0));
+                lines.push_back(buf);
+            }
+            if (usage.billingCycleStart && usage.billingCycleEnd) {
+                lines.push_back("  [ok] 计费周期: " + Formatting::msDate(usage.billingCycleStart) + " -> " + Formatting::msDate(usage.billingCycleEnd));
+            }
+            if (auto info = cursorProvider.api().fetchPlanInfo(*resolved.token)) {
+                char buf[160];
+                std::snprintf(buf, sizeof(buf), "  [ok] GetPlanInfo: %s %s (included $%.2f)",
+                              info->planName.value_or("?").c_str(),
+                              info->price.value_or("").c_str(),
+                              info->includedAmountCents.value_or(0.0) / 100.0);
+                lines.push_back(buf);
+            }
+            if (auto agg = cursorProvider.api().fetchAggregatedUsageEvents(*resolved.token)) {
+                if (auto bd = CursorProvider::computeBreakdown(usage, *agg)) {
+                    char buf[200];
+                    std::snprintf(buf, sizeof(buf),
+                                  "  [ok] GetAggregatedUsageEvents: Cursor $%.2f / Other $%.2f (合计 $%.2f)",
+                                  bd->cursorCents / 100.0, bd->otherCents / 100.0, bd->totalCents() / 100.0);
+                    lines.push_back(buf);
+                    if (!bd->topModels.empty()) {
+                        std::snprintf(buf, sizeof(buf), "  [ok] Top 模型: %s $%.2f",
+                                      bd->topModels[0].name.c_str(), bd->topModels[0].cents / 100.0);
+                        lines.push_back(buf);
+                    }
+                } else {
+                    lines.push_back("  [ok] GetAggregatedUsageEvents: 本周期暂无聚合消耗明细");
+                }
+            }
+        } else {
+            lines.push_back("  [FAIL] Cursor API 请求失败: " + res.error);
+            failed = true;
+        }
+    }
+
+    // 2) Antigravity 2.0
+    lines.push_back("");
+    lines.push_back("[Antigravity 2.0 · Gemini]");
+    bool agOk = false;
+
+    auto tCold0 = std::chrono::steady_clock::now();
+    auto hist = agProvider.scanLocalHistory();
+    auto coldMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tCold0).count();
+
+    auto tWarm0 = std::chrono::steady_clock::now();
+    (void)agProvider.scanLocalHistory();
+    auto warmMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tWarm0).count();
+
+    lines.push_back(
+        "  [ok] 本地对话库扫描: 桌面端 " + std::to_string(hist.desktopSessionCount) + " 库"
+        "（今日 " + Formatting::tokens(hist.desktopToday.totalTokens()) +
+        " / 7天 " + Formatting::tokens(hist.desktopLast7Days.totalTokens()) +
+        " / 累计 " + Formatting::tokens(hist.desktopAllTime.totalTokens()) + " tokens），CLI " +
+        std::to_string(hist.cliSessionCount) + " 库 (冷扫描 " + std::to_string(coldMs) +
+        "ms, 增量缓存 " + std::to_string(warmMs) + "ms)");
+
+    const auto& topList = !hist.topModelsAll7Days.empty() ? hist.topModelsAll7Days : hist.topModelsAllAllTime;
+    if (!topList.empty()) {
+        lines.push_back("  [ok] 本地消耗最高模型: " + topList[0].model + " (" +
+                        Formatting::tokens(topList[0].totals.totalTokens()) + " tokens, " +
+                        std::to_string(topList[0].totals.turns) + " 轮)");
+    }
+
+    if (auto bin = agProvider.resolvedCLIPath()) {
+        lines.push_back("  [ok] agy CLI 路径: " + *bin);
+        auto qRes = agProvider.fetchQuotaSummary();
+        if (qRes.ok()) {
+            agOk = true;
+            const auto& quota = *qRes.value;
+            lines.push_back("  [ok] agy /usage 成功 (v" + quota.cliVersion.value_or("?") + ", " +
+                            std::to_string(quota.groups.size()) + " 个配额组)");
+            for (const auto& g : quota.groups) {
+                std::string summary;
+                for (size_t i = 0; i < g.buckets.size(); ++i) {
+                    const auto& b = g.buckets[i];
+                    if (i > 0) summary += " | ";
+                    summary += windowShortLabel(b.windowKind) + " 已用 " +
+                               (b.usageKnown() ? Formatting::percent1(b.usedPercent()) : "n/a");
+                    if (auto cd = b.countdownText()) summary += " (" + *cd + "重置)";
+                }
+                lines.push_back("       - " + g.displayTitle + ": " + summary);
+            }
+            if (auto compact = quota.compactPercentTitle()) {
+                lines.push_back("  [ok] Antigravity 胶囊摘要: A " + *compact);
+            }
+            if (auto credits = agProvider.fetchCredits()) {
+                lines.push_back("  [ok] agy /credits: remaining_credits = " + Formatting::credits(credits->remainingCredits));
+            } else {
+                lines.push_back("  [warn] agy /credits 未返回数据（不影响主配额展示）");
+            }
+        } else {
+            lines.push_back("  [FAIL] Antigravity /usage 失败: " + qRes.error);
+            failed = true;
+        }
+    } else {
+        lines.push_back("  [warn] 未检测到 agy.exe（本地 Token 历史仍可用；安装 agy 可显示实时 5h/周配额）");
+    }
+
+    // 3) Windows Secure Storage Verification (isolated!)
+    lines.push_back("");
+    lines.push_back("[Storage]");
+    bool credOk = probeIsolatedCredMan(store);
+    lines.push_back(credOk
+                        ? "  [ok] Windows 凭据管理器隔离读写/清除正常"
+                        : "  [warn] Windows 凭据管理器不可用（将自动使用 DPAPI 加密兜底）");
+
+    bool dpapiOk = probeIsolatedDpapiConfig();
+    lines.push_back(dpapiOk
+                        ? "  [ok] Windows DPAPI 加密配置与设置隔离读写正常"
+                        : "  [FAIL] DPAPI 加密配置写入失败");
+    if (!dpapiOk) failed = true;
+
+    if (!cursorOk && !agOk && !hist.hasAnyData()) {
+        lines.push_back("");
+        lines.push_back("[FAIL] Cursor 与 Antigravity 2.0 均未获取到有效数据");
+        failed = true;
+    }
+
+    for (const auto& l : lines) {
+        std::cout << l << "\n";
+    }
+    std::cout.flush();
+    return failed ? 1 : 0;
+}
+
+} // namespace gg

@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & Release GGUsage
+  build-macos:
+    name: Build GGUsage (macOS)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -17,13 +17,45 @@ jobs:
         run: make app
       - name: Package zip + dmg
         run: make package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: |
+            build/GGUsage-*-macOS.zip
+            build/GGUsage-*-macOS.dmg
+
+  build-windows:
+    name: Build GGUsage (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows Release
+        shell: pwsh
+        run: |
+          .\Windows\build.ps1 -Config Release
+          $ver = (Get-Content VERSION -Raw).Trim()
+          Compress-Archive -Path "Windows\build\GGUsage.exe" -DestinationPath "Windows\build\GGUsage-$ver-Windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: Windows/build/GGUsage-*-Windows-x64.zip
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(cat VERSION)
+          VERSION=$(cat VERSION | tr -d '\r\n ')
           gh release create "v${VERSION}" \
-            build/GGUsage-${VERSION}-macOS.zip \
-            build/GGUsage-${VERSION}-macOS.dmg \
+            release-assets/* \
             --title "GGUsage v${VERSION}" \
             --notes "$(cat .github/RELEASE_NOTES.md)"

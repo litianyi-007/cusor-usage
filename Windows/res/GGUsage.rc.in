@@ -1,0 +1,32 @@
+#include <winver.h>
+
+1 24 "@CMAKE_CURRENT_SOURCE_DIR@/res/GGUsage.manifest"
+101 ICON "@CMAKE_CURRENT_SOURCE_DIR@/res/GGUsage.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @GG_VER_MAJOR@,@GG_VER_MINOR@,@GG_VER_PATCH@,0
+ PRODUCTVERSION @GG_VER_MAJOR@,@GG_VER_MINOR@,@GG_VER_PATCH@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "GGUsage"
+            VALUE "FileDescription", "GGUsage - Grok (Cursor) & Antigravity 2.0 Monitor"
+            VALUE "FileVersion", "@GG_VERSION@"
+            VALUE "InternalName", "GGUsage"
+            VALUE "OriginalFilename", "GGUsage.exe"
+            VALUE "ProductName", "GGUsage"
+            VALUE "ProductVersion", "@GG_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -21,3 +21,17 @@ jobs:
         run: make icns
       - name: Version
         run: make version
+
+  build-windows:
+    name: Build GGUsage (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native Windows binary (Release)
+        shell: pwsh
+        run: .\Windows\build.ps1 -Config Release
+      - name: Smoke-test icon generation (--ico)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "Windows\build\GGUsage.exe" -ArgumentList @("--ico", "Windows\build\test.ico") -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "Windows\build\test.ico")) { exit 1 }
