@@ -130,6 +130,13 @@ HudRenderOptions makeStaticOptions(const UiSnapshot& snap, bool expanded) {
         opt.animAg5h = snap.agQuota->highestFiveHourUsed().value_or(0.0);
         opt.animAgWeekly = snap.agQuota->highestWeeklyUsed().value_or(0.0);
     }
+    if (snap.codex) {
+        if (snap.codex->primaryWindow) opt.animGptUsed = snap.codex->primaryWindow->usedPercent;
+        if (snap.codex->secondaryWindow) opt.animGptSecondaryUsed = snap.codex->secondaryWindow->usedPercent;
+    }
+    if (snap.codexHistory) {
+        opt.animGptTodayTokens = static_cast<double>(snap.codexHistory->todayTokens);
+    }
     if (snap.agHistory) {
         bool inc = snap.settings.includeCliTokens;
         opt.animTodayTokens = static_cast<double>(snap.agHistory->today(inc).totalTokens());
@@ -210,6 +217,21 @@ int Screenshot::run(const std::wstring& outDir) {
         }) && ok;
     }
 
+    // 3b) Expanded Glass Panel - GPT / Codex Subscription Balance Detail
+    {
+        snap.activeTab = PanelTab::Gpt;
+        auto sz = FloatingHudWindow::measureDesiredDipSize(snap, true);
+        float cw = sz.width + 110.0f;
+        float ch = sz.height + 90.0f;
+        auto opt = makeStaticOptions(snap, true);
+        opt.mouseDip = D2D1::Point2F(sz.width * 0.72f, sz.height * 0.25f);
+        ok = renderCanvas(wic.Get(), d2d.Get(), cw, ch, outDir + L"\\win-hud-gpt.png", [&](ID2D1RenderTarget* rt) {
+            rt->SetTransform(D2D1::Matrix3x2F::Translation((cw - sz.width) * 0.5f, (ch - sz.height) * 0.5f));
+            FloatingHudWindow::renderScene(rt, d2d.Get(), dw.Get(), snap, sz, opt);
+            rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        }) && ok;
+    }
+
     // 4) Settings Window
     {
         snap.settings.glassMaterial = GlassMaterial::LiquidAcrylic;
@@ -237,7 +259,7 @@ int Screenshot::run(const std::wstring& outDir) {
                 pushed = true;
             }
             rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
-            SettingsWindow::renderScene(rt, d2d.Get(), dw.Get(), snap, "", "", -1, true);
+            SettingsWindow::renderScene(rt, d2d.Get(), dw.Get(), snap, "", "", "", -1, true);
             rt->SetTransform(D2D1::Matrix3x2F::Identity());
             if (pushed) rt->PopLayer();
             ComPtr<ID2D1SolidColorBrush> rim;

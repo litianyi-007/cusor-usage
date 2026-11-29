@@ -219,7 +219,7 @@ AppSettings ConfigStore::loadSettings() const {
     JsonValue root = loadRootJson(configFilePath());
 
     if (auto v = root.getInt("displayMode")) {
-        s.displayMode = static_cast<HudDisplayMode>(std::clamp(*v, 0, 3));
+        s.displayMode = static_cast<HudDisplayMode>(std::clamp(*v, 0, 4));
     }
     if (auto v = root.getInt("glassMaterial")) {
         s.glassMaterial = static_cast<GlassMaterial>(std::clamp(*v, 0, 2));
@@ -241,6 +241,7 @@ AppSettings ConfigStore::loadSettings() const {
     if (auto v = root.getBool("startExpanded")) s.startExpanded = *v;
     if (auto v = root.getBool("includeCliTokens")) s.includeCliTokens = *v;
     if (auto v = root.getString("agyCLIPath")) s.customAgyPath = *v;
+    if (auto v = root.getString("codexHomePath")) s.customCodexPath = *v;
     if (auto hasPos = root.getBool("hasSavedPosition"); hasPos && *hasPos) {
         if (auto sx = root.getInt("savedX"), sy = root.getInt("savedY"); sx && sy) {
             s.hasSavedPosition = true;
@@ -272,6 +273,11 @@ bool ConfigStore::saveSettings(const AppSettings& s) const {
         (*obj)["agyCLIPath"] = JsonValue(s.customAgyPath);
     } else {
         obj->erase("agyCLIPath");
+    }
+    if (!s.customCodexPath.empty()) {
+        (*obj)["codexHomePath"] = JsonValue(s.customCodexPath);
+    } else {
+        obj->erase("codexHomePath");
     }
     (*obj)["hasSavedPosition"] = JsonValue(s.hasSavedPosition);
     (*obj)["savedX"] = JsonValue(s.savedX);

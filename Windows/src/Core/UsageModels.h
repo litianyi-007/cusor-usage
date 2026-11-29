@@ -30,14 +30,16 @@ struct LoadPhase {
 enum class PanelTab : int {
     Overview = 0,
     Cursor = 1,
-    Antigravity = 2
+    Antigravity = 2,
+    Gpt = 3
 };
 
 enum class HudDisplayMode : int {
-    Both = 0,
+    Both = 0,          // All active providers (Cursor + Antigravity + GPT)
     CursorOnly = 1,
     AntigravityOnly = 2,
-    TokensOnly = 3
+    GptOnly = 3,
+    TokensOnly = 4
 };
 
 enum class GlassMaterial : int {
@@ -68,6 +70,7 @@ struct AppSettings {
     bool launchAtStartup = false;
 
     std::string customAgyPath;
+    std::string customCodexPath;
 
     // Saved floating window anchor position (screen physical pixels; optional)
     bool hasSavedPosition = false;

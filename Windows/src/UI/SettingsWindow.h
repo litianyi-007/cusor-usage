@@ -32,7 +32,10 @@ struct SettingsHitZone {
         BrowseAgyPath,
         SaveAgyPath,
         ResetAgyPath,
-        ToggleIncludeCli
+        ToggleIncludeCli,
+        BrowseCodexPath,
+        SaveCodexPath,
+        ResetCodexPath
     };
     Kind kind = Kind::None;
     int value = 0;
@@ -46,7 +49,7 @@ struct SettingsHitZone {
 class SettingsWindow {
 public:
     static constexpr float kDipWidth = 472.0f;
-    static constexpr float kDipHeight = 736.0f;
+    static constexpr float kDipHeight = 814.0f;
 
     explicit SettingsWindow(AppState& state);
     ~SettingsWindow();
@@ -64,21 +67,25 @@ public:
         const UiSnapshot& snap,
         const std::string& cursorMsg,
         const std::string& agyMsg,
+        const std::string& codexMsg,
         int hoveredId,
         bool screenshotPlaceholders,
         std::vector<SettingsHitZone>* outZones = nullptr,
         D2D1_RECT_F* outCursorEditRect = nullptr,
         D2D1_RECT_F* outAgyEditRect = nullptr,
+        D2D1_RECT_F* outCodexEditRect = nullptr,
         D2D1_RECT_F* outSliderTrackRect = nullptr);
 
 private:
     static constexpr int kIdCursorEdit = 2001;
     static constexpr int kIdAgyEdit = 2002;
+    static constexpr int kIdCodexEdit = 2003;
 
     AppState& state_;
     HWND hwnd_ = nullptr;
     HWND editCursor_ = nullptr;
     HWND editAgy_ = nullptr;
+    HWND editCodex_ = nullptr;
     HFONT editFont_ = nullptr;
     HBRUSH editBgBrush_ = nullptr;
 
@@ -92,6 +99,7 @@ private:
 
     std::string cursorMessage_;
     std::string agyMessage_;
+    std::string codexMessage_;
 
     std::vector<SettingsHitZone> zones_;
     D2D1_RECT_F sliderTrackRect_{};
@@ -110,6 +118,7 @@ private:
     void updateOpacityFromDipX(float dipX);
     void handleZoneClick(const SettingsHitZone& z);
     void browseForAgyExe();
+    void browseForCodexAuth();
 };
 
 } // namespace gg

@@ -9,7 +9,7 @@
 namespace gg {
 
 std::string UiSnapshot::headerSubtitle() const {
-    std::string left = "Grok (Cursor)";
+    std::string left = "Cursor";
     if (cursor) {
         if (cursor->planName && !cursor->planName->empty()) {
             left = "Cursor " + *cursor->planName;
@@ -17,34 +17,45 @@ std::string UiSnapshot::headerSubtitle() const {
             left = "Cursor " + Formatting::capitalize(*cursor->membership);
         }
     }
-    return left + " · Antigravity 2.0";
+    std::string out = left + " · Antigravity 2.0";
+    if (codex) {
+        out += " · GPT " + codex->planDisplayName();
+    } else if (resolvedCodexAuthPath) {
+        out += " · GPT";
+    }
+    return out;
 }
 
 std::string UiSnapshot::compactStatusSummary() const {
     auto cText = cursor ? cursor->compactPercentTitle() : std::nullopt;
     auto aText = agQuota ? agQuota->compactPercentTitle() : std::nullopt;
+    auto gText = codex ? codex->compactRemainingTitle() : std::nullopt;
 
     switch (settings.displayMode) {
         case HudDisplayMode::CursorOnly:
             return cText ? ("C " + *cText) : "Cursor --";
         case HudDisplayMode::AntigravityOnly:
             return aText ? ("A " + *aText) : "AG --";
+        case HudDisplayMode::GptOnly:
+            return gText ? ("GPT " + *gText) : "GPT --";
         case HudDisplayMode::TokensOnly:
             if (agHistory && agHistory->hasAnyData()) {
                 return "今日 " + Formatting::tokens(agHistory->today(settings.includeCliTokens).totalTokens());
             }
             return "Token 0";
         case HudDisplayMode::Both:
-        default:
-            if (cText && aText) return "C " + *cText + " · A " + *aText;
-            if (cText) return "C " + *cText;
-            if (aText) return "A " + *aText;
-            return "GGUsage";
+        default: {
+            std::string out;
+            if (cText) out += "C " + *cText;
+            if (aText) { if (!out.empty()) out += " · "; out += "A " + *aText; }
+            if (gText) { if (!out.empty()) out += " · "; out += "G " + *gText; }
+            return out.empty() ? "GGUsage" : out;
+        }
     }
 }
 
 std::wstring UiSnapshot::trayTooltip() const {
-    std::string tip = "GGUsage — Grok & Antigravity";
+    std::string tip = "GGUsage";
     if (cursor) {
         if (auto c = cursor->compactPercentTitle()) {
             tip += "\nCursor: " + *c;
@@ -52,7 +63,15 @@ std::wstring UiSnapshot::trayTooltip() const {
     }
     if (agQuota) {
         if (auto a = agQuota->compactPercentTitle()) {
-            tip += "\nAntigravity (5h/周): " + *a;
+            tip += "\nAG (5h/周): " + *a;
+        }
+    }
+    if (codex) {
+        if (auto g = codex->compactRemainingTitle()) {
+            tip += "\nGPT 余额: " + *g;
+            if (codex->credits.unlimited) tip += " · Credits 无限";
+            else if (codex->credits.hasCredits) tip += " · $" + codex->credits.balance;
+            else if (codex->credits.resetCreditsAvailable > 0) tip += " · 重置×" + std::to_string(codex->credits.resetCreditsAvailable);
         }
     }
     if (agHistory && agHistory->hasAnyData()) {
@@ -76,6 +95,9 @@ int UiSnapshot::trayBadgeStatus() const {
         maxPct = std::max(maxPct, agQuota->highestFiveHourUsed().value_or(0.0));
         maxPct = std::max(maxPct, agQuota->highestWeeklyUsed().value_or(0.0));
     }
+    if (codex) {
+        maxPct = std::max(maxPct, codex->highestUsedPercent().value_or(0.0));
+    }
     if (maxPct >= 85.0) return 2;
     if (maxPct >= 60.0) return 1;
     return 0;
@@ -83,9 +105,11 @@ int UiSnapshot::trayBadgeStatus() const {
 
 AppState::AppState()
     : cursorProvider_(store_),
-      antigravityProvider_(store_) {
+      antigravityProvider_(store_),
+      codexProvider_(store_) {
     settings_ = store_.loadSettings();
     resolvedAgyPath_ = antigravityProvider_.resolvedCLIPath(settings_.customAgyPath);
+    resolvedCodexAuthPath_ = codexProvider_.resolvedAuthPath(settings_.customCodexPath);
 }
 
 AppState::~AppState() {
@@ -121,6 +145,10 @@ UiSnapshot AppState::snapshot() const {
     s.agCredits = agCredits_;
     s.agHistory = agHistory_;
     s.resolvedAgyPath = resolvedAgyPath_;
+    s.codexPhase = codexPhase_;
+    s.codex = codex_;
+    s.codexHistory = codexHistory_;
+    s.resolvedCodexAuthPath = resolvedCodexAuthPath_;
     s.lastUpdatedUnix = lastUpdatedUnix_;
     s.lastTokenDelta = lastTokenDelta_;
     s.lastTokenPulseSeq = tokenPulseSeq_;
@@ -172,6 +200,7 @@ void AppState::saveWindowPosition(int x, int y) {
 void AppState::refreshAll() {
     refreshCursorAsync();
     refreshAntigravityAsync();
+    refreshCodexAsync();
 }
 
 void AppState::refreshCursorAsync() {
@@ -208,6 +237,23 @@ void AppState::refreshAntigravityAsync() {
     }).detach();
 }
 
+void AppState::refreshCodexAsync() {
+    if (shuttingDown_.load()) return;
+    if (fetchingCodex_.exchange(true)) return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!codex_) codexPhase_ = LoadPhase::Loading();
+    }
+    postNotify(WM_APP_STATE_UPDATED);
+
+    activeWorkers_.fetch_add(1);
+    std::thread([this]() {
+        runCodexFetch();
+        fetchingCodex_.store(false);
+        activeWorkers_.fetch_sub(1);
+    }).detach();
+}
+
 void AppState::refreshLocalTokensFastAsync() {
     if (shuttingDown_.load()) return;
     if (scanningLocal_.exchange(true)) return;
@@ -222,13 +268,21 @@ void AppState::refreshLocalTokensFastAsync() {
 void AppState::loadAllBlocking() {
     std::thread tc([this]() { runCursorFetch(true); });
     std::thread ta([this]() { runAntigravityFetch(true); });
+    std::thread tg([this]() { runCodexFetch(); });
     if (tc.joinable()) tc.join();
     if (ta.joinable()) ta.join();
+    if (tg.joinable()) tg.join();
 }
 
 void AppState::runLocalHistoryScan() {
     if (shuttingDown_.load()) return;
+    std::string customCodex;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        customCodex = settings_.customCodexPath;
+    }
     auto hist = antigravityProvider_.scanLocalHistory();
+    auto gptHist = codexProvider_.scanLocalHistory(customCodex);
     bool pulse = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -240,10 +294,52 @@ void AppState::runLocalHistoryScan() {
         }
         prevTodayTokens_ = newToday;
         agHistory_ = std::move(hist);
+        if (gptHist.hasAnyData() || !codexHistory_) {
+            codexHistory_ = std::move(gptHist);
+        }
     }
     if (pulse) {
         postNotify(WM_APP_TOKEN_PULSE);
     }
+    postNotify(WM_APP_STATE_UPDATED);
+}
+
+void AppState::runCodexFetch() {
+    if (shuttingDown_.load()) return;
+    auto t0 = std::chrono::steady_clock::now();
+    std::string customCodex;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        customCodex = settings_.customCodexPath;
+        resolvedCodexAuthPath_ = codexProvider_.resolvedAuthPath(customCodex);
+    }
+
+    // Fast read-only Codex SQLite thread token scan (~2ms)
+    auto localHist = codexProvider_.scanLocalHistory(customCodex);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (localHist.hasAnyData()) codexHistory_ = std::move(localHist);
+    }
+
+    auto res = codexProvider_.fetchUsage(customCodex);
+    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
+    if (!res.ok()) {
+        Diagnostics::log("Codex GPT fetch failed: " + res.error + " (" + std::to_string(elapsed) + "s)");
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!codex_) codexPhase_ = LoadPhase::Failed(res.error);
+        }
+        postNotify(WM_APP_STATE_UPDATED);
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        codex_ = std::move(*res.value);
+        codexPhase_ = LoadPhase::Loaded();
+        lastUpdatedUnix_ = Formatting::nowUnixSec();
+    }
+    Diagnostics::log("Codex GPT fetch OK (" + std::to_string(elapsed) + "s)");
     postNotify(WM_APP_STATE_UPDATED);
 }
 
@@ -462,6 +558,42 @@ std::string AppState::resetCustomAgyPath() {
         return "已恢复自动检测（" + Formatting::abbreviateHomePath(*resolved) + "）";
     }
     return "已重置，未在默认路径发现 agy.exe";
+}
+
+std::string AppState::saveCustomCodexPath(const std::string& path) {
+    std::string trimmed = Formatting::trim(path);
+    if (trimmed.empty()) {
+        return resetCustomCodexPath();
+    }
+    auto resolved = codexProvider_.resolvedAuthPath(trimmed);
+    if (!resolved) {
+        return "未找到 auth.json：" + trimmed;
+    }
+    AppSettings s = settings();
+    s.customCodexPath = trimmed;
+    updateSettings(s, true);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        resolvedCodexAuthPath_ = resolved;
+    }
+    refreshCodexAsync();
+    return "已保存 Codex 路径 ✓";
+}
+
+std::string AppState::resetCustomCodexPath() {
+    AppSettings s = settings();
+    s.customCodexPath.clear();
+    updateSettings(s, true);
+    auto resolved = codexProvider_.resolvedAuthPath("");
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        resolvedCodexAuthPath_ = resolved;
+    }
+    refreshCodexAsync();
+    if (resolved) {
+        return "已恢复自动检测（" + Formatting::abbreviateHomePath(*resolved) + "）";
+    }
+    return "已重置，未在默认路径发现 ~/.codex/auth.json";
 }
 
 } // namespace gg

@@ -300,6 +300,58 @@ void BrandIcon::drawAntigravityBadge(
                 sparkleAngleDeg);
 }
 
+void BrandIcon::drawGptBadge(
+    ID2D1RenderTarget* rt,
+    ID2D1Factory* factory,
+    D2D1_RECT_F rect,
+    float spinAngleDeg) {
+    float size = std::min(rect.right - rect.left, rect.bottom - rect.top);
+    float cx = (rect.left + rect.right) * 0.5f;
+    float cy = (rect.top + rect.bottom) * 0.5f;
+    float r = size * 0.44f;
+
+    D2D1::Matrix3x2F oldXf;
+    rt->GetTransform(&oldXf);
+    if (std::abs(spinAngleDeg) > 0.01f) {
+        rt->SetTransform(D2D1::Matrix3x2F::Rotation(spinAngleDeg, D2D1::Point2F(cx, cy)) * oldXf);
+    }
+
+    const D2D1_GRADIENT_STOP stops[3] = {
+        {0.0f, theme::rgba(0.10f, 0.86f, 0.60f, 1.0f)},
+        {0.55f, theme::rgba(0.26f, 0.84f, 0.74f, 1.0f)},
+        {1.0f, theme::rgba(0.98f, 0.76f, 0.28f, 1.0f)},
+    };
+    ComPtr<ID2D1GradientStopCollection> sc;
+    ComPtr<ID2D1LinearGradientBrush> lb;
+    if (SUCCEEDED(rt->CreateGradientStopCollection(stops, 3, &sc)) &&
+        SUCCEEDED(rt->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx - r, cy - r), D2D1::Point2F(cx + r, cy + r)),
+            sc.Get(), &lb))) {
+        ComPtr<ID2D1StrokeStyle> ss;
+        factory->CreateStrokeStyle(
+            D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND),
+            nullptr, 0, &ss);
+
+        // OpenAI-inspired luminous 6-petal interwoven rosette
+        float petalOffset = r * 0.40f;
+        float petalRx = r * 0.56f;
+        float petalRy = r * 0.34f;
+        float sw = std::max(1.2f, size * 0.085f);
+        for (int i = 0; i < 6; ++i) {
+            float deg = static_cast<float>(i) * 60.0f;
+            float rad = deg2rad(deg);
+            D2D1_POINT_2F pc(cx + std::cos(rad) * petalOffset, cy + std::sin(rad) * petalOffset);
+            D2D1::Matrix3x2F curXf;
+            rt->GetTransform(&curXf);
+            rt->SetTransform(D2D1::Matrix3x2F::Rotation(deg + 30.0f, pc) * curXf);
+            rt->DrawEllipse(D2D1::Ellipse(pc, petalRx, petalRy), lb.Get(), sw, ss.Get());
+            rt->SetTransform(curXf);
+        }
+    }
+
+    rt->SetTransform(oldXf);
+}
+
 void BrandIcon::drawAppIcon(ID2D1RenderTarget* rt, ID2D1Factory* factory, D2D1_RECT_F rect) {
     float s = std::min(rect.right - rect.left, rect.bottom - rect.top);
     D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(rect, s * 0.22f, s * 0.22f);

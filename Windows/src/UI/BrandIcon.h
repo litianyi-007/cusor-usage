@@ -29,6 +29,12 @@ public:
         D2D1_RECT_F rect,
         float sparkleAngleDeg = 0.0f);
 
+    static void drawGptBadge(
+        ID2D1RenderTarget* rt,
+        ID2D1Factory* factory,
+        D2D1_RECT_F rect,
+        float spinAngleDeg = 0.0f);
+
     static void drawAppIcon(
         ID2D1RenderTarget* rt,
         ID2D1Factory* factory,

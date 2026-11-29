@@ -15,14 +15,16 @@ Monitor both of your AI coding subscriptions side by side in a lightweight, zero
 
 - **Cursor · Grok**: **Cursor Models** (Grok / Composer) and **Other Models** pools in dollars and percent, plus billing cycle countdown.
 - **Antigravity 2.0 · Gemini**: Live **5-hour & Weekly subscription quotas** across **Gemini Models** and **Claude & GPT**, **AI Credits**, plus real **Desktop local token consumption** (Today / 7-day / Input / Output / Thinking / Cache Read, hourly pulse sparkline & Top models).
+- **GPT · Codex (Windows)**: Live **ChatGPT / Codex subscription remaining balance** (`%` remaining, reset countdown, Credits balance, reset credits & exclusive models) via local Codex login (`~/.codex/auth.json`), plus fast read-only local Codex token totals & Top models (`~/.codex/state_*.sqlite`).
 
-用零第三方依赖的原生液态玻璃界面，在 **macOS 菜单栏**（纯 Swift + macOS 26 液态玻璃）或 **Windows 系统托盘 + 桌面液态玻璃悬浮窗**（纯 C++20 + Direct2D + DirectComposition + Windows 11 亚克力）中同时掌握两大订阅的实时消耗：
+用零第三方依赖的原生液态玻璃界面，在 **macOS 菜单栏**（纯 Swift + macOS 26 液态玻璃）或 **Windows 系统托盘 + 桌面液态玻璃悬浮窗**（纯 C++20 + Direct2D + DirectComposition + Windows 11 亚克力）中同时掌握多端订阅的实时消耗与余额：
 
 - **Cursor · Grok**：**Cursor Models**（第一方 Grok/Composer 池）与 **Other Models**（第三方池）美元花费、百分比与计费周期倒计时。
 - **Antigravity 2.0 · Gemini**：**Gemini Models** 与 **Claude & GPT** 实时 **5 小时窗口 / 每周配额**消耗与重置倒计时、**AI Credits** 余额，以及来自桌面端本地会话库的真实 **Token 消耗明细**（今日 / 近 7 天 / 新输入 / 输出 / 思考 / 缓存读、实时脉冲图与 Top 模型）。
+- **GPT · Codex（Windows）**：自动复用本机 Codex / ChatGPT 登录态（`~/.codex/auth.json`），实时显示 **GPT 订阅剩余配额百分比**、重置倒计时、**Credits 余额**、**重置额度**与专属模型状态，并只读汇总 `~/.codex/state_*.sqlite` 本地 Token 消耗与近 7 天 Top 模型。
 
-> ⚠️ **Unofficial tool** — not affiliated with Cursor or Google. See [RESEARCH.md](RESEARCH.md) for API and local-database details.
-> **非官方工具**，不隶属于 Cursor 或 Google。接口与本地数据解析细节见 [RESEARCH.md](RESEARCH.md)。
+> ⚠️ **Unofficial tool** — not affiliated with Cursor, Google, or OpenAI. See [RESEARCH.md](RESEARCH.md) for API and local-database details.
+> **非官方工具**，不隶属于 Cursor、Google 或 OpenAI。接口与本地数据解析细节见 [RESEARCH.md](RESEARCH.md)。
 
 ---
 
@@ -38,13 +40,13 @@ Monitor both of your AI coding subscriptions side by side in a lightweight, zero
 
 ### Windows · 原生系统托盘 & 液态玻璃悬浮窗
 
-| Floating Pill · 悬浮胶囊 | Overview · 展开总览 | Antigravity · 详情页 | Settings · 偏好设置 |
-|---|---|---|---|
-| ![win pill](docs/screenshots/win-hud-pill.png) | ![win overview](docs/screenshots/win-hud-overview.png) | ![win antigravity](docs/screenshots/win-hud-antigravity.png) | ![win settings](docs/screenshots/win-settings.png) |
+| Floating Pill · 悬浮胶囊 | Overview · 展开总览 | GPT · 订阅余额 | Antigravity · 详情页 | Settings · 偏好设置 |
+|---|---|---|---|---|
+| ![win pill](docs/screenshots/win-hud-pill.png) | ![win overview](docs/screenshots/win-hud-overview.png) | ![win gpt](docs/screenshots/win-hud-gpt.png) | ![win antigravity](docs/screenshots/win-hud-antigravity.png) | ![win settings](docs/screenshots/win-settings.png) |
 
-> ✨ **Windows 11 Native Liquid Acrylic & DirectComposition** — single ~583 KB C++20 native `.exe`, supports **Liquid Acrylic** (`DWMSBT_TRANSIENTWINDOW`), **Mica Alt** (`DWMSBT_TABBEDWINDOW`), and **Pure Frost Glass** (per-pixel alpha capsule with click-through margins); spring physics, rolling tabular counters, cursor-tracking specular highlights, live `+delta` token pulse, and **0% settled idle CPU/GPU**.
+> ✨ **Windows 11 Native Liquid Acrylic & DirectComposition** — single ~687 KB C++20 native `.exe`, supports **Liquid Acrylic** (`DWMSBT_TRANSIENTWINDOW`), **Mica Alt** (`DWMSBT_TABBEDWINDOW`), and **Pure Frost Glass** (per-pixel alpha capsule with click-through margins); spring physics, rolling tabular counters, cursor-tracking specular highlights, live `+delta` token pulse, and **0% settled idle CPU/GPU**.
 
-*Screenshots rendered from live data (Cursor Ultra + Antigravity 2.0 Desktop). · 截图均由本机真实数据渲染。*
+*Screenshots rendered from live data (Cursor Ultra + Antigravity 2.0 Desktop + GPT Pro Lite / Codex). · 截图均由本机真实数据渲染。*
 
 ---
 
@@ -52,8 +54,9 @@ Monitor both of your AI coding subscriptions side by side in a lightweight, zero
 
 | English | 中文 |
 |---|---|
-| 🖥️ **Cross-platform pure native** — macOS pure Swift (`AppKit` + `SwiftUI` + `Security` + `SQLite3`) & Windows pure C++20 (`Win32` + `D3D11` + `D2D1` + `DirectComposition` + `DirectWrite` + `WinHTTP` + `winsqlite3`), zero third-party dependencies | 🖥️ **双平台纯原生零依赖**——macOS 纯 Swift（菜单栏常驻，无 Dock 图标）；Windows 纯 C++20 单文件 `.exe`（~583 KB，系统托盘 + 桌面悬浮窗），零 Electron / WebView2 |
-| 🪟 **Windows Floating Glass HUD & System Tray** — morphs smoothly between a **Compact Floating Pill** (`Cursor · AG 5h/周 · 今日 Token` + live sparkline & `+delta` toast) and an **Expanded 3-Tab Glass Panel**; drag & magnetic edge snap, always-on-top, click-through lock, dark Win11 tray menu, and dedicated Acrylic Settings window | 🪟 **Windows 液态玻璃悬浮窗与系统托盘**——悬浮胶囊 ⇄ 三页签玻璃详单平滑切换，支持自由拖拽贴边吸附、窗口置顶、鼠标穿透锁定、Windows 11 原生深色托盘菜单与独立亚克力偏好设置页 |
+| 🖥️ **Cross-platform pure native** — macOS pure Swift (`AppKit` + `SwiftUI` + `Security` + `SQLite3`) & Windows pure C++20 (`Win32` + `D3D11` + `D2D1` + `DirectComposition` + `DirectWrite` + `WinHTTP` + `winsqlite3`), zero third-party dependencies | 🖥️ **双平台纯原生零依赖**——macOS 纯 Swift（菜单栏常驻，无 Dock 图标）；Windows 纯 C++20 单文件 `.exe`（~687 KB，系统托盘 + 桌面悬浮窗），零 Electron / WebView2 |
+| 🪟 **Windows Floating Glass HUD & System Tray** — morphs smoothly between a **Compact Floating Pill** (`Cursor · AG 5h/周 · GPT 余额 · 今日 Token` + live sparkline & `+delta` toast) and an **Expanded 4-Tab Glass Panel** (`Overview / Cursor / Antigravity / GPT`); drag & magnetic edge snap, always-on-top, click-through lock, dark Win11 tray menu, and dedicated Acrylic Settings window | 🪟 **Windows 液态玻璃悬浮窗与系统托盘**——悬浮胶囊 ⇄ 四页签玻璃详单（`总览 / Cursor / Antigravity / GPT`）平滑切换，支持滚轮滚动、自由拖拽贴边吸附、窗口置顶、鼠标穿透锁定、Windows 11 原生深色托盘菜单与独立亚克力偏好设置页 |
+| 🟢 **GPT · Codex subscription balance (Windows)** — live remaining quota `%`, reset countdown, **Credits** balance, reset credits & exclusive model availability via `chatgpt.com/backend-api/wham/usage` (reusing `~/.codex/auth.json` read-only, with offline tail fallback), plus sub-millisecond SQLite token stats from `~/.codex/state_*.sqlite` | 🟢 **GPT · Codex 订阅余额（Windows）**——只读复用 `~/.codex/auth.json` 实时查询 `chatgpt.com/backend-api/wham/usage`，展示剩余配额百分比、重置倒计时、**Credits 余额**与重置额度（离线自动回退最新会话末尾缓存），并只读读取 `~/.codex/state_*.sqlite` 统计今日 / 7 天 / 累计 Token 与 Top 模型 |
 | 🎨 **macOS Menu bar resident (GG emblem)** — abstract dual-**G** color icon + customizable status text (`C 0%/0% · A 11%/3%`, Cursor only, Antigravity only, or icon only), no Dock icon (`LSUIElement`) | 🎨 **macOS 菜单栏常驻（双 G 徽标）**——抽象派双 **G** 彩色图标 + 可切换菜单栏显示（`双端 / 仅 Cursor / 仅 Antigravity / 仅图标`），无 Dock 图标 |
 | ⚖️ **Cursor · Grok dual pools** — `Cursor Models` (`autoPercentUsed`, `tier == 2`) & `Other Models` (`apiPercentUsed`, `tier == 1`), exact dollar spend from `GetAggregatedUsageEvents`, Top models & billing cycle | ⚖️ **Cursor · Grok 双池监控**——`Cursor Models`（第一方 Grok/Composer 池）与 `Other Models`（第三方池）百分比与精确美元花费、Top 模型及周期倒计时 |
 | 🌌 **Antigravity 2.0 subscription quota** — live **5-hour** & **Weekly** limits + reset countdowns for `Gemini Models`, `Claude & GPT`, and versioned groups, plus **AI Credits** via official zero-token `agy -p /usage --output-format json` & `/credits` | 🌌 **Antigravity 2.0 订阅配额**——通过官方零 token 消耗的 `agy -p /usage --output-format json` 与 `/credits` 实时读取 `Gemini Models` / `Claude & GPT` 等分组的 **5h 窗口 / 每周配额**、重置倒计时与 **AI Credits** |
@@ -97,7 +100,7 @@ To quit on macOS: click the power button at the bottom right of the panel, or `p
 Requirements · 环境要求：
 - Windows 10 2004+ / **Windows 11（推荐，原生启用液态亚克力与云母玻璃）**
 - Building from source: Visual Studio 2022 (C++ Desktop workload) + Windows 10/11 SDK + CMake + Ninja
-- Cursor signed in locally (`%APPDATA%\Cursor\User\globalStorage\state.vscdb`, or manual token in Settings) and/or Antigravity 2.0 Desktop + `agy.exe` signed in
+- Cursor signed in locally (`%APPDATA%\Cursor\User\globalStorage\state.vscdb`, or manual token in Settings), Antigravity 2.0 Desktop + `agy.exe`, and/or OpenAI Codex Desktop/CLI (`~/.codex/auth.json`) signed in
 
 ```powershell
 git clone https://github.com/litianyi-007/cusor-usage.git
@@ -112,8 +115,8 @@ cd cusor-usage
 
 | Command / Flag · 命令与参数 | What it does · 作用 |
 |---|---|
-| `.\Windows\build.ps1 -Config Release` | Compile standalone native `Windows\build\GGUsage.exe` (~583 KB) |
-| `.\Windows\build.ps1 -SelfCheck` | Run headless verification (Cursor API + Antigravity CLI/SQLite + CredMan/DPAPI) |
+| `.\Windows\build.ps1 -Config Release` | Compile standalone native `Windows\build\GGUsage.exe` (~687 KB) |
+| `.\Windows\build.ps1 -SelfCheck` | Run headless verification (Cursor API + Antigravity CLI/SQLite + GPT/Codex + CredMan/DPAPI) |
 | `.\Windows\build.ps1 -Screenshots` | Render 2x high-DPI Windows showcase PNGs to `docs\screenshots\win-*.png` |
 | `.\Windows\run.ps1` | Build & launch system tray + floating HUD (`-Expanded` / `-Settings` optional) |
 | `GGUsage.exe --ico <path>` | Generate multi-resolution Windows `.ico` (16–256px) |
@@ -140,6 +143,13 @@ GGUsage combines **two complementary, sanctioned sources** for Antigravity 2.0:
 | **Subscription Quotas & Credits**（5h / 周配额、重置倒计时、AI Credits） | Official CLI print mode: `agy -p /usage --output-format json` & `/credits` | Zero tokens consumed (`num_turns: 0`, `total_tokens: 0`); runs in an isolated temp dir with `AGY_CLI_DISABLE_AUTO_UPDATE=true` (macOS browser guard / Windows `CREATE_NO_WINDOW` + Job Object timeout) |
 | **Desktop Token Consumption**（今日 / 近 7 天 / 累计 Token、输入 / 输出 / 思考 / 缓存读、Top 模型） | Read-only SQLite: `~/.gemini/antigravity/conversations/*.db` (+ optional `~/.gemini/antigravity-cli/conversations/*.db`) | Zero-dependency minimal protobuf wire decoder (`steps.metadata` + `gen_metadata.data`, deduplicated by `response_id`/`message_id`); `SQLITE_OPEN_READONLY` with `immutable=1` fallback |
 
+### 3. GPT · Codex (Windows)
+
+| Data · 数据 | Source · 来源 | Notes · 说明 |
+|---|---|---|
+| **Subscription Balance & Credits**（剩余配额 %、重置倒计时、Credits、重置额度） | `GET https://chatgpt.com/backend-api/wham/usage` using local `~/.codex/auth.json` OAuth token (`ChatGPT-Account-Id`) | Strictly read-only; if offline or token expired, falls back in <1ms to reading only the tail 256 KB of the latest `~/.codex/sessions/**/*.jsonl` for cached `rate_limits` |
+| **Local Codex Token Stats**（今日 / 近 7 天 / 累计 Token、Top 模型） | Read-only SQLite: latest `~/.codex/state_*.sqlite` (`threads` table) | Instant metadata query with `(size, mtime)` + `-wal` incremental cache — never scans multi-GB `.jsonl` transcripts |
+
 Full protocol & schema notes → [RESEARCH.md](RESEARCH.md) · 完整调研见 [RESEARCH.md](RESEARCH.md)
 Architecture & UI design → [DESIGN.md](DESIGN.md) · 架构设计见 [DESIGN.md](DESIGN.md)
 
@@ -152,6 +162,7 @@ Architecture & UI design → [DESIGN.md](DESIGN.md) · 架构设计见 [DESIGN.m
 | **Cursor Token (macOS)** | Auto-reads `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (`SQLITE_OPEN_READONLY`); manual token saved to macOS Keychain (`com.ggusage.menubar`) with fallback to `~/Library/Application Support/GGUsage/config.json` (`chmod 600`). |
 | **Cursor Token (Windows)** | Auto-reads `%APPDATA%\Cursor\User\globalStorage\state.vscdb` (`SQLITE_OPEN_READONLY` via built-in `winsqlite3.dll`); manual token encrypted in **Windows Credential Manager** (`GGUsage/cursorAccessToken`) with **DPAPI (`CryptProtectData`)** fallback in `%LOCALAPPDATA%\GGUsage\config.json`. |
 | **Antigravity 2.0** | Invokes only the local official `agy` binary with `AGY_CLI_DISABLE_AUTO_UPDATE=true`; reads local conversation `.db` files strictly read-only without creating WAL/SHM sidecars. |
+| **GPT · Codex (Windows)** | Strictly read-only access to `~/.codex/auth.json` (or custom path in Settings) and `~/.codex/state_*.sqlite`; OAuth tokens are held in memory only for `/wham/usage` requests and are never logged, copied, or modified. |
 | **No Telemetry / No Leaks** | Zero telemetry; tokens are never logged or committed to the repo; runtime logs live in `~/Library/Application Support/GGUsage/app.log` (macOS) / `%LOCALAPPDATA%\GGUsage\app.log` (Windows). |
 
 ---
@@ -175,8 +186,8 @@ Architecture & UI design → [DESIGN.md](DESIGN.md) · 架构设计见 [DESIGN.m
     └── src/
         ├── App/main.cpp                     wWinMain, desktop-scoped single-instance, --selfcheck/--screenshot/--ico
         ├── Core/                            Json, Formatting, Diagnostics, ConfigStore (CredMan + DPAPI + Startup)
-        ├── Providers/{Cursor,Antigravity}/  WinHTTP Connect RPC, Job-Object agy CLI, winsqlite3 + Protobuf + mtime cache
-        ├── State/AppState.*                 thread-safe dual-provider state machine & live token delta detector
+        ├── Providers/{Cursor,Antigravity,Codex}/ WinHTTP Connect RPC, Job-Object agy CLI, winsqlite3 + Protobuf, ChatGPT /wham/usage & Codex state SQLite
+        ├── State/AppState.*                 thread-safe multi-provider state machine & live token delta detector
         ├── UI/                              DwmGlass, Animation, BrandIcon, Theme, TrayIcon, FloatingHudWindow, SettingsWindow
         └── Tools/                           SelfCheck.*, Screenshot.*
 ```

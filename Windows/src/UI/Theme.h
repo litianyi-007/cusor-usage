@@ -26,6 +26,9 @@ inline const D2D1_COLOR_F kGeminiCyan      = rgba(0.09f, 0.78f, 0.88f, 1.0f);
 inline const D2D1_COLOR_F kGeminiEmerald   = rgba(0.16f, 0.82f, 0.68f, 1.0f);
 inline const D2D1_COLOR_F kPartnerBlue     = rgba(0.30f, 0.62f, 0.98f, 1.0f);
 
+inline const D2D1_COLOR_F kGptMint         = rgba(0.10f, 0.84f, 0.58f, 1.0f);
+inline const D2D1_COLOR_F kGptGold         = rgba(0.98f, 0.74f, 0.24f, 1.0f);
+
 inline const D2D1_COLOR_F kWarnAmber       = rgba(0.98f, 0.66f, 0.22f, 1.0f);
 inline const D2D1_COLOR_F kDangerRed       = rgba(0.96f, 0.32f, 0.38f, 1.0f);
 inline const D2D1_COLOR_F kLiveGreen       = rgba(0.20f, 0.88f, 0.58f, 1.0f);

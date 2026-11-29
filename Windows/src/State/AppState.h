@@ -3,6 +3,7 @@
 #include "Core/ConfigStore.h"
 #include "Core/UsageModels.h"
 #include "Providers/Antigravity/AntigravityProvider.h"
+#include "Providers/Codex/CodexProvider.h"
 #include "Providers/Cursor/CursorProvider.h"
 
 #include <windows.h>
@@ -36,11 +37,16 @@ struct UiSnapshot {
     std::optional<AntigravityLocalHistorySnapshot> agHistory;
     std::optional<std::string> resolvedAgyPath;
 
+    LoadPhase codexPhase;
+    std::optional<CodexSnapshot> codex;
+    std::optional<CodexLocalHistorySnapshot> codexHistory;
+    std::optional<std::string> resolvedCodexAuthPath;
+
     int64_t lastUpdatedUnix = 0;
     int64_t lastTokenDelta = 0;
     uint64_t lastTokenPulseSeq = 0;
 
-    bool isAnyLoading() const { return cursorPhase.isLoading() || antigravityPhase.isLoading(); }
+    bool isAnyLoading() const { return cursorPhase.isLoading() || antigravityPhase.isLoading() || codexPhase.isLoading(); }
     std::string headerSubtitle() const;
     std::string compactStatusSummary() const;
     std::wstring trayTooltip() const;
@@ -65,6 +71,7 @@ public:
     void refreshAll();
     void refreshCursorAsync();
     void refreshAntigravityAsync();
+    void refreshCodexAsync();
     void refreshLocalTokensFastAsync();
 
     // Blocking concurrent load for --screenshot / --selfcheck
@@ -75,6 +82,8 @@ public:
     std::string clearManualCursorToken();
     std::string saveCustomAgyPath(const std::string& path);
     std::string resetCustomAgyPath();
+    std::string saveCustomCodexPath(const std::string& path);
+    std::string resetCustomCodexPath();
 
     const ConfigStore& store() const { return store_; }
     bool hasActiveWorkers() const { return activeWorkers_.load() > 0; }
@@ -87,6 +96,7 @@ private:
     ConfigStore store_;
     CursorProvider cursorProvider_;
     AntigravityProvider antigravityProvider_;
+    CodexProvider codexProvider_;
 
     mutable std::mutex mutex_;
     AppSettings settings_;
@@ -102,6 +112,11 @@ private:
     std::optional<AntigravityLocalHistorySnapshot> agHistory_;
     std::optional<std::string> resolvedAgyPath_;
 
+    LoadPhase codexPhase_ = LoadPhase::Idle();
+    std::optional<CodexSnapshot> codex_;
+    std::optional<CodexLocalHistorySnapshot> codexHistory_;
+    std::optional<std::string> resolvedCodexAuthPath_;
+
     int64_t lastUpdatedUnix_ = 0;
     std::optional<uint64_t> prevTodayTokens_;
     int64_t lastTokenDelta_ = 0;
@@ -111,12 +126,14 @@ private:
     std::atomic<bool> shuttingDown_{false};
     std::atomic<bool> fetchingCursor_{false};
     std::atomic<bool> fetchingAg_{false};
+    std::atomic<bool> fetchingCodex_{false};
     std::atomic<bool> scanningLocal_{false};
     std::atomic<int> activeWorkers_{0};
 
     void postNotify(UINT msg) const;
     void runCursorFetch(bool waitSecondary);
     void runAntigravityFetch(bool waitCredits);
+    void runCodexFetch();
     void runLocalHistoryScan();
 };
 

@@ -2,6 +2,7 @@
 #include "Core/ConfigStore.h"
 #include "Core/Formatting.h"
 #include "Providers/Antigravity/AntigravityProvider.h"
+#include "Providers/Codex/CodexProvider.h"
 #include "Providers/Cursor/CursorProvider.h"
 
 #include <windows.h>
@@ -70,8 +71,9 @@ int SelfCheck::run() {
     ConfigStore store;
     CursorProvider cursorProvider(store);
     AntigravityProvider agProvider(store);
+    CodexProvider codexProvider(store);
 
-    lines.push_back("=== GGUsage Windows Self-Check (Grok / Cursor & Antigravity 2.0) ===");
+    lines.push_back("=== GGUsage Windows Self-Check (Cursor · Antigravity 2.0 · GPT/Codex) ===");
 
     // 1) Cursor (Grok)
     lines.push_back("");
@@ -205,7 +207,58 @@ int SelfCheck::run() {
         lines.push_back("  [warn] 未检测到 agy.exe（本地 Token 历史仍可用；安装 agy 可显示实时 5h/周配额）");
     }
 
-    // 3) Windows Secure Storage Verification (isolated!)
+    // 3) GPT / Codex 订阅余额与本地 Token 验证
+    lines.push_back("");
+    lines.push_back("[GPT · Codex]");
+    bool gptOk = false;
+    auto gptHist = codexProvider.scanLocalHistory();
+    if (gptHist.hasAnyData()) {
+        lines.push_back(
+            "  [ok] Codex 本地会话库: " + std::to_string(gptHist.totalSessions) + " 会话"
+            "（今日 " + Formatting::tokens(gptHist.todayTokens) +
+            " / 7天 " + Formatting::tokens(gptHist.last7DaysTokens) +
+            " / 累计 " + Formatting::tokens(gptHist.allTimeTokens) + " tokens）");
+        const auto& gTop = !gptHist.topModels7Days.empty() ? gptHist.topModels7Days : gptHist.topModelsAllTime;
+        if (!gTop.empty()) {
+            lines.push_back("  [ok] GPT 消耗最高模型: " + gTop[0].model + " (" +
+                            Formatting::tokens(gTop[0].totalTokens) + " tokens, " +
+                            std::to_string(gTop[0].sessions) + " 次会话)");
+        }
+    } else {
+        lines.push_back("  [warn] 未检测到 ~/.codex/state_*.sqlite 本地会话记录");
+    }
+
+    if (auto authPath = codexProvider.resolvedAuthPath()) {
+        lines.push_back("  [ok] Codex auth 路径: " + Formatting::abbreviateHomePath(*authPath));
+        auto gRes = codexProvider.fetchUsage();
+        if (gRes.ok()) {
+            gptOk = true;
+            const auto& g = *gRes.value;
+            lines.push_back("  [ok] ChatGPT /wham/usage 成功 (" + g.subtitle() + ")");
+            if (g.primaryWindow) {
+                std::string cd = g.primaryWindow->countdownText().value_or("");
+                lines.push_back("       - " + g.primaryWindow->label + ": 剩余 " +
+                                Formatting::percent1(g.primaryWindow->remainingPercent()) +
+                                " (已用 " + Formatting::percent1(g.primaryWindow->usedPercent) +
+                                (cd.empty() ? ")" : (", " + cd + "重置)")));
+            }
+            if (g.secondaryWindow) {
+                std::string cd = g.secondaryWindow->countdownText().value_or("");
+                lines.push_back("       - " + g.secondaryWindow->label + ": 剩余 " +
+                                Formatting::percent1(g.secondaryWindow->remainingPercent()) +
+                                " (已用 " + Formatting::percent1(g.secondaryWindow->usedPercent) +
+                                (cd.empty() ? ")" : (", " + cd + "重置)")));
+            }
+            lines.push_back("  [ok] GPT Credits: " + (g.credits.unlimited ? std::string("无限") : g.credits.balance) +
+                            " · 重置额度: " + std::to_string(g.credits.resetCreditsAvailable));
+        } else {
+            lines.push_back("  [warn] GPT 订阅余额查询未返回实时数据: " + gRes.error);
+        }
+    } else {
+        lines.push_back("  [warn] 未检测到 ~/.codex/auth.json（安装并登录 Codex 后可显示 GPT 订阅余额）");
+    }
+
+    // 4) Windows Secure Storage Verification (isolated!)
     lines.push_back("");
     lines.push_back("[Storage]");
     bool credOk = probeIsolatedCredMan(store);
@@ -219,7 +272,7 @@ int SelfCheck::run() {
                         : "  [FAIL] DPAPI 加密配置写入失败");
     if (!dpapiOk) failed = true;
 
-    if (!cursorOk && !agOk && !hist.hasAnyData()) {
+    if (!cursorOk && !agOk && !gptOk && !hist.hasAnyData() && !gptHist.hasAnyData()) {
         lines.push_back("");
         lines.push_back("[FAIL] Cursor 与 Antigravity 2.0 均未获取到有效数据");
         failed = true;

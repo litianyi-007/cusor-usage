@@ -36,6 +36,7 @@ set(GG_SOURCES
     src/Providers/Antigravity/AntigravityCLIClient.cpp
     src/Providers/Antigravity/AntigravityLocalHistory.cpp
     src/Providers/Antigravity/AntigravityProvider.cpp
+    src/Providers/Codex/CodexProvider.cpp
     src/State/AppState.cpp
     src/UI/DwmGlass.cpp
     src/UI/BrandIcon.cpp

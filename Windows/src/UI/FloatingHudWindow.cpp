@@ -18,7 +18,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr wchar_t kHudWindowClass[] = L"GGUsageFloatingHudClass";
-constexpr float kExpandedCardWidth = 392.0f;
+constexpr float kExpandedCardWidth = 404.0f;
 constexpr float kPureFrostMargin = 14.0f;
 
 // DirectWrite typography helper with tabular digits enabled so animated counters never jitter
@@ -647,6 +647,7 @@ float measureCursorCardHeight(const UiSnapshot& snap, bool detailed) {
 }
 
 float measureAntigravityCardHeight(const UiSnapshot& snap, bool detailed) {
+    bool showCompactTop = detailed || (!snap.codex && !snap.resolvedCodexAuthPath);
     float h = 11.0f + 22.0f + 9.0f + 11.0f;
     if (snap.antigravityPhase.isLoading() && !snap.agQuota) {
         h += 38.0f;
@@ -676,7 +677,7 @@ float measureAntigravityCardHeight(const UiSnapshot& snap, bool detailed) {
         h += 12.0f; // divider + gap
         h += 17.0f + 7.0f; // header row ("本地 Token 消耗")
         h += 44.0f + 8.0f; // 3-col Today / 7d / All-time pills
-        h += 7.0f + 8.0f;  // stacked token composition bar
+        h += 7.0f + (showCompactTop ? 8.0f : 2.0f);  // stacked token composition bar
         if (detailed) {
             h += 16.0f + 44.0f + 8.0f; // 4-col breakdown
             h += 32.0f + 8.0f;         // 12h activity sparkline bar card
@@ -685,7 +686,7 @@ float measureAntigravityCardHeight(const UiSnapshot& snap, bool detailed) {
         const auto& top = snap.agHistory->topModels7Days(inc).empty()
                               ? snap.agHistory->topModelsAllTime(inc)
                               : snap.agHistory->topModels7Days(inc);
-        if (!top.empty()) {
+        if (showCompactTop && !top.empty()) {
             size_t count = std::min<size_t>(top.size(), detailed ? 5 : 2);
             h += 16.0f + static_cast<float>(count) * 18.0f + 2.0f;
         }
@@ -693,17 +694,116 @@ float measureAntigravityCardHeight(const UiSnapshot& snap, bool detailed) {
     return h;
 }
 
+bool shouldShowCodexInOverview(const UiSnapshot& snap) {
+    return snap.codex.has_value() || snap.codexPhase.isLoading() ||
+           snap.resolvedCodexAuthPath.has_value() ||
+           (snap.codexHistory && snap.codexHistory->hasAnyData());
+}
+
+D2D1_COLOR_F gptRemainingColor(double remainingPct) {
+    if (remainingPct <= 15.0) return theme::kDangerRed;
+    if (remainingPct <= 40.0) return theme::kWarnAmber;
+    return theme::kGptMint;
+}
+
+std::string gptWindowDetailText(const CodexQuotaWindow& w, double animUsed) {
+    double rem = Formatting::clampPercent(100.0 - animUsed);
+    std::string out = "余 " + Formatting::percent0(rem) + " · 已用 " + Formatting::percent0(animUsed);
+    if (auto cd = w.countdownText()) {
+        out += " · " + *cd + "重置";
+    }
+    return out;
+}
+
+std::string gptCreditsDisplay(const CodexCreditsInfo& c) {
+    if (c.unlimited) return "无限";
+    std::string b = Formatting::trim(c.balance);
+    if (b.empty() || b == "0" || b == "0.0" || b == "0.00") return "$0";
+    if (b[0] == '$') return b;
+    return "$" + b;
+}
+
+float measureCodexCardHeight(const UiSnapshot& snap, bool detailed) {
+    float h = 11.0f + 22.0f + 9.0f + 11.0f;
+    if (snap.codexPhase.isLoading() && !snap.codex) {
+        return h + 36.0f;
+    }
+    if (snap.codexPhase.isFailed() && !snap.codex) {
+        return h + 74.0f;
+    }
+    if (snap.codex) {
+        const auto& g = *snap.codex;
+        if (detailed) {
+            h += 44.0f + 10.0f; // 3-col Hero balance pills
+        }
+        int winCount = 0;
+        if (g.primaryWindow) ++winCount;
+        if (g.secondaryWindow) ++winCount;
+        if (detailed) {
+            if (g.codeReviewWindow) ++winCount;
+            winCount += static_cast<int>(g.extraWindows.size());
+        }
+        if (winCount > 0) {
+            h += static_cast<float>(winCount) * 28.0f + static_cast<float>(std::max(0, winCount - 1)) * 8.0f + 8.0f;
+        }
+        if (detailed && !g.modelAvailability.empty()) {
+            h += 22.0f;
+        }
+        if (!detailed) {
+            // Compact credits / local Codex tokens line
+            h += 18.0f;
+        }
+    } else {
+        h += 24.0f;
+    }
+
+    if (detailed && snap.codexHistory && snap.codexHistory->hasAnyData()) {
+        h += 12.0f; // divider
+        h += 17.0f + 7.0f; // section header
+        h += 44.0f + 8.0f; // 3-col Today / 7d / All-time pills
+        const auto& top = !snap.codexHistory->topModels7Days.empty()
+                              ? snap.codexHistory->topModels7Days
+                              : snap.codexHistory->topModelsAllTime;
+        if (!top.empty()) {
+            size_t count = std::min<size_t>(top.size(), 5);
+            h += 16.0f + static_cast<float>(count) * 18.0f + 2.0f;
+        }
+    }
+    return h;
+}
+
+float measureExpandedContentHeight(const UiSnapshot& snap) {
+    switch (snap.activeTab) {
+        case PanelTab::Overview: {
+            float ch = measureCursorCardHeight(snap, false) + 9.0f + measureAntigravityCardHeight(snap, false);
+            if (shouldShowCodexInOverview(snap)) {
+                ch += 9.0f + measureCodexCardHeight(snap, false);
+            }
+            return ch;
+        }
+        case PanelTab::Cursor:
+            return measureCursorCardHeight(snap, true);
+        case PanelTab::Antigravity:
+            return measureAntigravityCardHeight(snap, true);
+        case PanelTab::Gpt:
+            return measureCodexCardHeight(snap, true);
+    }
+    return 240.0f;
+}
+
 } // namespace
 
 D2D1_SIZE_F FloatingHudWindow::measureDesiredDipSize(const UiSnapshot& snap, bool expanded) {
     float margin = (snap.settings.glassMaterial == GlassMaterial::PureFrostGlass) ? kPureFrostMargin : 0.0f;
     if (!expanded) {
-        float w = 344.0f;
+        bool hasGpt = shouldShowCodexInOverview(snap);
+        float w = 354.0f;
         switch (snap.settings.displayMode) {
-            case HudDisplayMode::Both: w = 354.0f; break;
+            case HudDisplayMode::Both: w = hasGpt ? 430.0f : 354.0f; break;
             case HudDisplayMode::CursorOnly: w = 256.0f; break;
             case HudDisplayMode::AntigravityOnly: w = 266.0f; break;
-            case HudDisplayMode::TokensOnly: w = 232.0f; break;
+            case HudDisplayMode::GptOnly: w = 276.0f; break;
+            case HudDisplayMode::TokensOnly: w = 236.0f; break;
         }
         return D2D1::SizeF(w + margin * 2.0f, 48.0f + margin * 2.0f);
     }
@@ -711,21 +811,9 @@ D2D1_SIZE_F FloatingHudWindow::measureDesiredDipSize(const UiSnapshot& snap, boo
     float h = 15.0f; // top padding
     h += 36.0f;      // header
     h += 10.0f + 30.0f + 12.0f; // tab bar + divider
-
-    switch (snap.activeTab) {
-        case PanelTab::Overview:
-            h += measureCursorCardHeight(snap, false) + 10.0f + measureAntigravityCardHeight(snap, false);
-            break;
-        case PanelTab::Cursor:
-            h += measureCursorCardHeight(snap, true);
-            break;
-        case PanelTab::Antigravity:
-            h += measureAntigravityCardHeight(snap, true);
-            break;
-    }
-
+    h += measureExpandedContentHeight(snap);
     h += 12.0f + 30.0f + 14.0f; // divider + footer + bottom padding
-    h = std::clamp(h, 240.0f, 840.0f);
+    h = std::clamp(h, 240.0f, 860.0f);
     return D2D1::SizeF(kExpandedCardWidth + margin * 2.0f, h + margin * 2.0f);
 }
 
@@ -809,17 +897,19 @@ void FloatingHudWindow::renderScene(
 
         bool showC = (snap.settings.displayMode == HudDisplayMode::Both || snap.settings.displayMode == HudDisplayMode::CursorOnly);
         bool showA = (snap.settings.displayMode == HudDisplayMode::Both || snap.settings.displayMode == HudDisplayMode::AntigravityOnly);
+        bool showG = (snap.settings.displayMode == HudDisplayMode::GptOnly) ||
+                     (snap.settings.displayMode == HudDisplayMode::Both && shouldShowCodexInOverview(snap));
 
         if (showC) {
             std::string cVal = snap.cursor
                                    ? (Formatting::percent0(opt.animCursorAuto) + "/" + Formatting::percent0(opt.animCursorApi))
                                    : (snap.cursorPhase.isLoading() ? "…" : "--");
             double cMax = std::max(opt.animCursorAuto, opt.animCursorApi);
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? 68.0f : 82.0f;
+            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 62.0f : 68.0f) : 82.0f;
             drawSegment(x, segW, "Cursor", cVal, cMax, theme::kCursorBlue, snap.cursor.has_value());
-            x += segW + 6.0f;
+            x += segW + 5.0f;
             drawSep(x);
-            x += 8.0f;
+            x += 7.0f;
         }
 
         if (showA) {
@@ -827,35 +917,62 @@ void FloatingHudWindow::renderScene(
                                    ? (Formatting::percent0(opt.animAg5h) + "/" + Formatting::percent0(opt.animAgWeekly))
                                    : (snap.antigravityPhase.isLoading() ? "…" : "--");
             double aMax = std::max(opt.animAg5h, opt.animAgWeekly);
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? 72.0f : 86.0f;
+            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 68.0f : 72.0f) : 86.0f;
             drawSegment(x, segW, "AG 5h/周", aVal, aMax, theme::kGeminiEmerald, snap.agQuota.has_value());
-            x += segW + 6.0f;
+            x += segW + 5.0f;
             drawSep(x);
-            x += 8.0f;
+            x += 7.0f;
+        }
+
+        if (showG) {
+            double gRem = Formatting::clampPercent(100.0 - opt.animGptUsed);
+            std::string gVal;
+            if (snap.codex && snap.codex->primaryWindow) {
+                if (snap.codex->secondaryWindow) {
+                    double sRem = Formatting::clampPercent(100.0 - opt.animGptSecondaryUsed);
+                    gVal = "余" + Formatting::percent0(gRem) + "/" + Formatting::percent0(sRem);
+                } else {
+                    gVal = "余" + Formatting::percent0(gRem);
+                }
+            } else {
+                gVal = snap.codexPhase.isLoading() ? "…" : "--";
+            }
+            D2D1_COLOR_F gDot = snap.codex ? gptRemainingColor(gRem) : theme::kGptGold;
+            float segW = (snap.settings.displayMode == HudDisplayMode::GptOnly) ? 88.0f : 66.0f;
+            drawSegment(x, segW, "GPT 余额", gVal, opt.animGptUsed, gDot, snap.codex.has_value());
+            x += segW + 5.0f;
+            drawSep(x);
+            x += 7.0f;
         }
 
         // Token consumption telemetry + mini sparkline!
-        float tokW = std::max(60.0f, rightLimit - x);
-        uint64_t todayTok = static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animTodayTokens)));
+        float tokW = std::max(58.0f, rightLimit - x);
+        bool gptTokMode = (snap.settings.displayMode == HudDisplayMode::GptOnly);
+        uint64_t todayTok = gptTokMode
+                                ? static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animGptTodayTokens)))
+                                : static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animTodayTokens)));
         std::string tokStr = Formatting::tokens(todayTok);
 
-        bool hasSpark = snap.agHistory && !snap.agHistory->hourly12(snap.settings.includeCliTokens).empty() && tokW >= 96.0f;
+        bool hasSpark = !gptTokMode && snap.agHistory && !snap.agHistory->hourly12(snap.settings.includeCliTokens).empty() && tokW >= 96.0f;
         float textAreaW = hasSpark ? (tokW - 38.0f) : tokW;
 
         // Live pulsing indicator dot next to "Token" (smoothly cross-fades to "+delta" pill during token spike!)
-        bool showDelta = (opt.deltaToastAlpha > 0.05f && opt.activeDeltaTokens > 0);
+        bool showDelta = (!gptTokMode && opt.deltaToastAlpha > 0.05f && opt.activeDeltaTokens > 0);
         float labelFade = showDelta ? std::max(0.0f, 1.0f - opt.deltaToastAlpha * 1.6f) : 1.0f;
 
         if (labelFade > 0.02f) {
             float liveDotAlpha = (0.72f + 0.28f * std::sin(opt.timeSec * 3.0f)) * labelFade;
+            D2D1_COLOR_F dotC = gptTokMode ? theme::kGptMint : theme::rgba(0.16f, 0.88f, 0.70f, 1.0f);
             ComPtr<ID2D1SolidColorBrush> liveB;
-            if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(0.16f, 0.88f, 0.70f, liveDotAlpha), &liveB))) {
+            if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(dotC.r, dotC.g, dotC.b, liveDotAlpha), &liveB))) {
                 rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 3.5f, cy - 6.5f), 2.8f, 2.8f), liveB.Get());
             }
             TextStyle lSt;
             lSt.size = 9.8f;
             lSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
-            std::string tokLabel = snap.settings.clickThrough ? "今日 Token 🔒" : "今日 Token";
+            std::string tokLabel = gptTokMode
+                                       ? (snap.settings.clickThrough ? "GPT 今日 🔒" : "GPT 今日")
+                                       : (snap.settings.clickThrough ? "今日 Token 🔒" : "今日 Token");
             drawText(rt, dw, tokLabel, D2D1::RectF(x + 9.0f, cy - 14.5f, x + textAreaW + 4.0f, cy - 1.5f),
                      theme::rgba(theme::kTextSecondary.r, theme::kTextSecondary.g, theme::kTextSecondary.b, theme::kTextSecondary.a * labelFade), lSt);
         }
@@ -911,14 +1028,14 @@ void FloatingHudWindow::renderScene(
     hTitleSt.weight = DWRITE_FONT_WEIGHT_BOLD;
     drawText(rt, dw, "GGUsage", D2D1::RectF(cx0 + 40.0f, y, cx0 + 114.0f, y + 20.0f), theme::kTextPrimary, hTitleSt);
 
-    // "Grok & Antigravity" capsule badge
-    D2D1_RECT_F tagR = D2D1::RectF(cx0 + 117.0f, y + 2.5f, cx0 + 221.0f, y + 18.5f);
+    // "Cursor · AG · GPT" capsule badge
+    D2D1_RECT_F tagR = D2D1::RectF(cx0 + 117.0f, y + 2.5f, cx0 + 228.0f, y + 18.5f);
     fillRounded(rt, tagR, 8.0f, theme::rgba(1, 1, 1, 0.085f));
     TextStyle tagSt;
     tagSt.size = 10.0f;
     tagSt.weight = DWRITE_FONT_WEIGHT_MEDIUM;
     tagSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
-    drawText(rt, dw, "Grok & Antigravity", tagR, theme::kTextSecondary, tagSt);
+    drawText(rt, dw, "Grok · AG · GPT", tagR, theme::kTextSecondary, tagSt);
 
     TextStyle subSt;
     subSt.size = 10.8f;
@@ -955,22 +1072,24 @@ void FloatingHudWindow::renderScene(
 
     y += 36.0f + 10.0f;
 
-    // ---- 2) ANIMATED SLIDING TAB BAR ----
+    // ---- 2) ANIMATED SLIDING 4-TAB BAR (总览 / Cursor / Antigravity / GPT) ----
     D2D1_RECT_F tabBar = D2D1::RectF(cx0, y, cx1, y + 30.0f);
     fillRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.05f));
     strokeRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.075f), 0.75f);
 
     float tabPad = 3.0f;
-    float tabW = (contentW - tabPad * 2.0f) / 3.0f;
+    float tabW = (contentW - tabPad * 2.0f) / 4.0f;
     // Animated frosted active indicator pill!
     float pillX = cx0 + tabPad + opt.tabIndicatorPos * tabW;
     D2D1_RECT_F activePill = D2D1::RectF(pillX, y + tabPad, pillX + tabW, y + 30.0f - tabPad);
     fillRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.135f));
     strokeRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.16f), 0.75f);
 
-    const char* tabNames[3] = {"总览", "Cursor", "Antigravity"};
-    const HitZone::Kind tabKinds[3] = {HitZone::Kind::TabOverview, HitZone::Kind::TabCursor, HitZone::Kind::TabAntigravity};
-    for (int i = 0; i < 3; ++i) {
+    const char* tabNames[4] = {"总览", "Cursor", "Antigravity", "GPT"};
+    const HitZone::Kind tabKinds[4] = {
+        HitZone::Kind::TabOverview, HitZone::Kind::TabCursor,
+        HitZone::Kind::TabAntigravity, HitZone::Kind::TabGpt};
+    for (int i = 0; i < 4; ++i) {
         D2D1_RECT_F tr = D2D1::RectF(cx0 + tabPad + i * tabW, y + tabPad, cx0 + tabPad + (i + 1) * tabW, y + 30.0f - tabPad);
         bool hov = addHit(tabKinds[i], tr);
         bool sel = (static_cast<int>(snap.activeTab) == i);
@@ -978,7 +1097,7 @@ void FloatingHudWindow::renderScene(
             fillRounded(rt, tr, 8.0f, theme::rgba(1, 1, 1, 0.045f));
         }
         TextStyle tSt;
-        tSt.size = 12.0f;
+        tSt.size = 11.6f;
         tSt.weight = sel ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_MEDIUM;
         tSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
         drawText(rt, dw, tabNames[i], tr, sel ? theme::kTextPrimary : theme::kTextSecondary, tSt);
@@ -1297,7 +1416,8 @@ void FloatingHudWindow::renderScene(
                 iy += 32.0f + 8.0f;
             }
 
-            if (!topModels.empty()) {
+            bool showCompactTop = detailed || (!snap.codex && !snap.resolvedCodexAuthPath);
+            if (showCompactTop && !topModels.empty()) {
                 TextStyle tmSt; tmSt.size = 10.6f; tmSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
                 drawText(rt, dw, "Top 模型（本地 Token）", D2D1::RectF(ix, iy, ix + iw, iy + 15.0f), theme::kTextSecondary, tmSt);
                 iy += 16.0f;
@@ -1322,24 +1442,241 @@ void FloatingHudWindow::renderScene(
         return ch;
     };
 
+    auto drawCodexCard = [&](float topY, bool detailed) -> float {
+        float ch = measureCodexCardHeight(snap, detailed);
+        D2D1_RECT_F r = D2D1::RectF(cx0, topY, cx1, topY + ch);
+        fillRounded(rt, r, 14.0f, theme::rgba(1, 1, 1, 0.048f));
+        strokeRounded(rt, r, 14.0f, theme::rgba(1, 1, 1, 0.085f), 0.85f);
+
+        float ix = r.left + 12.0f;
+        float iw = (r.right - r.left) - 24.0f;
+        float iy = r.top + 11.0f;
+
+        BrandIcon::drawGptBadge(rt, d2dFactory, D2D1::RectF(ix, iy + 1.0f, ix + 18.0f, iy + 19.0f), opt.sparkleAngleDeg * 0.35f);
+        TextStyle hdrSt;
+        hdrSt.size = 13.0f;
+        hdrSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+        drawText(rt, dw, "GPT · Codex", D2D1::RectF(ix + 25.0f, iy, ix + 132.0f, iy + 20.0f), theme::kTextPrimary, hdrSt);
+
+        if (snap.codex) {
+            const auto& g = *snap.codex;
+            float rx = ix + iw;
+            // Prominent Remaining Balance capsule pill on the right!
+            if (auto rem = g.primaryRemainingPercent()) {
+                double animRem = Formatting::clampPercent(100.0 - opt.animGptUsed);
+                D2D1_COLOR_F rc = gptRemainingColor(animRem);
+                std::string pillStr = "余额 " + Formatting::percent0(animRem);
+                D2D1_RECT_F pr = D2D1::RectF(rx - 62.0f, iy + 1.0f, rx, iy + 19.0f);
+                fillRounded(rt, pr, 9.0f, theme::rgba(rc.r, rc.g, rc.b, 0.20f));
+                strokeRounded(rt, pr, 9.0f, theme::rgba(rc.r, rc.g, rc.b, 0.45f), 0.75f);
+                TextStyle pSt;
+                pSt.size = 10.2f;
+                pSt.weight = DWRITE_FONT_WEIGHT_BOLD;
+                pSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
+                pSt.tabularDigits = true;
+                drawText(rt, dw, pillStr, pr, rc, pSt);
+                rx -= 68.0f;
+            }
+            TextStyle sSt;
+            sSt.size = 10.5f;
+            sSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING;
+            drawText(rt, dw, g.subtitle(), D2D1::RectF(ix + 112.0f, iy + 1.0f, rx, iy + 20.0f), theme::kTextSecondary, sSt);
+        }
+        iy += 22.0f + 9.0f;
+
+        if (snap.codexPhase.isLoading() && !snap.codex) {
+            TextStyle st; st.size = 11.5f; st.align = DWRITE_TEXT_ALIGNMENT_CENTER;
+            drawText(rt, dw, "正在拉取 GPT 订阅余额…", D2D1::RectF(ix, iy + 6.0f, ix + iw, iy + 28.0f), theme::kTextSecondary, st);
+            return ch;
+        }
+        if (snap.codexPhase.isFailed() && !snap.codex) {
+            TextStyle warnSt; warnSt.size = 11.5f; warnSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+            drawText(rt, dw, "⚠ GPT 订阅余额暂不可用", D2D1::RectF(ix, iy, ix + iw, iy + 16.0f), theme::kWarnAmber, warnSt);
+            TextStyle msgSt; msgSt.size = 10.5f; msgSt.singleLine = false; msgSt.vAlign = DWRITE_PARAGRAPH_ALIGNMENT_NEAR;
+            drawText(rt, dw, snap.codexPhase.errorMessage, D2D1::RectF(ix, iy + 18.0f, ix + iw, iy + 48.0f), theme::kTextSecondary, msgSt);
+            D2D1_RECT_F retryR = D2D1::RectF(ix, iy + 50.0f, ix + 56.0f, iy + 70.0f);
+            bool h1 = addHit(HitZone::Kind::RetryCodex, retryR);
+            fillRounded(rt, retryR, 6.0f, theme::rgba(1, 1, 1, h1 ? 0.16f : 0.08f));
+            TextStyle bSt; bSt.size = 10.5f; bSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
+            drawText(rt, dw, "重试", retryR, theme::kTextPrimary, bSt);
+            D2D1_RECT_F cfgR = D2D1::RectF(ix + 64.0f, iy + 50.0f, ix + 156.0f, iy + 70.0f);
+            bool h2 = addHit(HitZone::Kind::Settings, cfgR);
+            fillRounded(rt, cfgR, 6.0f, theme::rgba(1, 1, 1, h2 ? 0.16f : 0.08f));
+            drawText(rt, dw, "设置 Codex 目录", cfgR, theme::kTextPrimary, bSt);
+            return ch;
+        }
+        if (snap.codex) {
+            const auto& g = *snap.codex;
+            if (detailed) {
+                // 3-column Hero Subscription Balance Pills!
+                float pw = (iw - 12.0f) / 3.0f;
+                double animRem = Formatting::clampPercent(100.0 - opt.animGptUsed);
+                std::string remText = g.primaryWindow ? Formatting::percent1(animRem) : "—";
+                D2D1_COLOR_F remCol = g.primaryWindow ? gptRemainingColor(animRem) : theme::kTextSecondary;
+                std::string winLbl = g.primaryWindow ? (g.primaryWindow->label + "余额") : "订阅余额";
+                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), winLbl, remText, remCol);
+
+                std::string crText = gptCreditsDisplay(g.credits);
+                D2D1_COLOR_F crCol = (g.credits.unlimited || g.credits.hasCredits) ? theme::kGptGold : theme::kTextPrimary;
+                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + pw * 2.0f + 6.0f, iy + 44.0f), "Credits 余额", crText, crCol);
+
+                std::string rcText = (g.credits.resetCreditsAvailable > 0)
+                                         ? (std::to_string(g.credits.resetCreditsAvailable) + " 次")
+                                         : "0 次";
+                drawMetricPill(rt, dw, D2D1::RectF(ix + (pw + 6.0f) * 2.0f, iy, ix + iw, iy + 44.0f),
+                               "重置额度", rcText, g.credits.resetCreditsAvailable > 0 ? theme::kGptMint : theme::kTextSecondary);
+                iy += 44.0f + 10.0f;
+            }
+
+            bool firstWin = true;
+            auto drawWin = [&](const CodexQuotaWindow& w, double usedPct, D2D1_COLOR_F accent) {
+                if (!firstWin) iy += 8.0f;
+                firstWin = false;
+                drawMeterRow(rt, dw, ix, iy, iw, w.label, gptWindowDetailText(w, usedPct), usedPct, accent, opt.sheenPhase);
+                iy += 28.0f;
+            };
+
+            if (g.primaryWindow) {
+                drawWin(*g.primaryWindow, opt.animGptUsed, theme::kGptMint);
+            }
+            if (g.secondaryWindow) {
+                drawWin(*g.secondaryWindow, opt.animGptSecondaryUsed, theme::kGptGold);
+            }
+            if (detailed) {
+                if (g.codeReviewWindow) {
+                    drawWin(*g.codeReviewWindow, g.codeReviewWindow->usedPercent, theme::kPartnerBlue);
+                }
+                for (const auto& ew : g.extraWindows) {
+                    drawWin(ew, ew.usedPercent, theme::kGptGold);
+                }
+            }
+            if (!firstWin) iy += 8.0f;
+
+            if (detailed && !g.modelAvailability.empty()) {
+                std::string mLine = "专属模型：";
+                for (size_t i = 0; i < g.modelAvailability.size(); ++i) {
+                    if (i > 0) mLine += " · ";
+                    mLine += g.modelAvailability[i].model + (g.modelAvailability[i].available ? " ✓" : " (受限)");
+                }
+                TextStyle maSt; maSt.size = 10.6f;
+                drawText(rt, dw, mLine, D2D1::RectF(ix, iy, ix + iw, iy + 18.0f), theme::kTextSecondary, maSt);
+                iy += 22.0f;
+            }
+
+            if (!detailed) {
+                // Compact credits + local Codex tokens summary line
+                std::string leftMeta = "Credits " + gptCreditsDisplay(g.credits);
+                if (g.credits.resetCreditsAvailable > 0) {
+                    leftMeta += " · 重置卡 ×" + std::to_string(g.credits.resetCreditsAvailable);
+                }
+                TextStyle lSt; lSt.size = 10.5f; lSt.tabularDigits = true;
+                drawText(rt, dw, leftMeta, D2D1::RectF(ix, iy, ix + iw * 0.50f, iy + 17.0f), theme::kTextSecondary, lSt);
+
+                if (snap.codexHistory && snap.codexHistory->hasAnyData()) {
+                    std::string rMeta = "今日 " + Formatting::tokens(snap.codexHistory->todayTokens) +
+                                        " · 7天 " + Formatting::tokens(snap.codexHistory->last7DaysTokens);
+                    TextStyle rSt; rSt.size = 10.5f; rSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING; rSt.tabularDigits = true;
+                    drawText(rt, dw, rMeta, D2D1::RectF(ix + iw * 0.44f, iy, ix + iw, iy + 17.0f), theme::kGptMint, rSt);
+                }
+                iy += 18.0f;
+            }
+        } else {
+            TextStyle st; st.size = 11.5f;
+            drawText(rt, dw, "暂无 GPT 订阅数据，点击刷新", D2D1::RectF(ix, iy, ix + iw, iy + 20.0f), theme::kTextSecondary, st);
+            iy += 24.0f;
+        }
+
+        if (detailed && snap.codexHistory && snap.codexHistory->hasAnyData()) {
+            const auto& hist = *snap.codexHistory;
+            iy += 4.0f;
+            ComPtr<ID2D1SolidColorBrush> divB;
+            if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(1, 1, 1, 0.08f), &divB))) {
+                rt->DrawLine(D2D1::Point2F(ix, iy), D2D1::Point2F(ix + iw, iy), divB.Get(), 1.0f);
+            }
+            iy += 8.0f;
+
+            TextStyle lhSt; lhSt.size = 10.8f; lhSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+            drawText(rt, dw, "Codex 本地 Token 消耗", D2D1::RectF(ix, iy, ix + iw - 96.0f, iy + 16.0f), theme::kTextSecondary, lhSt);
+            TextStyle sessSt; sessSt.size = 10.4f; sessSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING; sessSt.tabularDigits = true;
+            drawText(rt, dw, std::to_string(hist.totalSessions) + " 会话", D2D1::RectF(ix + iw - 98.0f, iy, ix + iw, iy + 16.0f), theme::kTextMuted, sessSt);
+            iy += 17.0f + 7.0f;
+
+            float pw = (iw - 12.0f) / 3.0f;
+            drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "今日 Token",
+                           Formatting::tokens(hist.todayTokens), hist.todayTokens > 0 ? theme::kGptMint : theme::kTextSecondary);
+            drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + pw * 2.0f + 6.0f, iy + 44.0f), "近 7 天",
+                           Formatting::tokens(hist.last7DaysTokens), theme::kTextPrimary);
+            drawMetricPill(rt, dw, D2D1::RectF(ix + (pw + 6.0f) * 2.0f, iy, ix + iw, iy + 44.0f), "累计 Token",
+                           Formatting::tokens(hist.allTimeTokens), theme::kTextPrimary);
+            iy += 44.0f + 8.0f;
+
+            const auto& topModels = !hist.topModels7Days.empty() ? hist.topModels7Days : hist.topModelsAllTime;
+            if (!topModels.empty()) {
+                TextStyle tmSt; tmSt.size = 10.6f; tmSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+                drawText(rt, dw, !hist.topModels7Days.empty() ? "Top 模型（近 7 天）" : "Top 模型（累计）",
+                         D2D1::RectF(ix, iy, ix + iw, iy + 15.0f), theme::kTextSecondary, tmSt);
+                iy += 16.0f;
+                size_t limit = std::min<size_t>(topModels.size(), 5);
+                uint64_t maxTok = std::max<uint64_t>(1, topModels[0].totalTokens);
+                for (size_t i = 0; i < limit; ++i) {
+                    const auto& row = topModels[i];
+                    float bw = static_cast<float>(iw * std::clamp(static_cast<double>(row.totalTokens) / static_cast<double>(maxTok), 0.04, 1.0));
+                    fillRounded(rt, D2D1::RectF(ix, iy + 1.0f, ix + bw, iy + 16.0f), 4.0f, theme::rgba(0.10f, 0.84f, 0.58f, 0.11f));
+                    TextStyle mSt; mSt.size = 11.2f; mSt.weight = DWRITE_FONT_WEIGHT_MEDIUM;
+                    drawText(rt, dw, row.model, D2D1::RectF(ix + 4.0f, iy, ix + iw - 110.0f, iy + 17.0f), theme::kTextPrimary, mSt);
+                    std::string valStr = Formatting::tokens(row.totalTokens) + "  (" + std::to_string(row.sessions) + "次)";
+                    TextStyle vSt; vSt.size = 11.0f; vSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING; vSt.tabularDigits = true;
+                    drawText(rt, dw, valStr, D2D1::RectF(ix + iw - 116.0f, iy, ix + iw - 4.0f, iy + 17.0f), theme::kTextSecondary, vSt);
+                    iy += 18.0f;
+                }
+            }
+        }
+        return ch;
+    };
+
+    // Scrollable viewport between Tab Bar divider and Footer divider (prevents clipping on small/high-DPI screens!)
+    float footerTop = cardRect.bottom - 14.0f - 28.0f;
+    D2D1_RECT_F scrollViewport = D2D1::RectF(cx0, y, cx1, footerTop - 9.0f);
+    float totalContentH = measureExpandedContentHeight(snap);
+    float viewH = std::max(1.0f, scrollViewport.bottom - scrollViewport.top);
+    float clampedScroll = std::clamp(opt.scrollY, 0.0f, std::max(0.0f, totalContentH - viewH));
+
+    rt->PushAxisAlignedClip(scrollViewport, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    float drawY = y - clampedScroll;
     switch (snap.activeTab) {
         case PanelTab::Overview: {
-            float ch1 = drawCursorCard(y, false);
-            y += ch1 + 10.0f;
-            float ch2 = drawAntigravityCard(y, false);
-            y += ch2;
+            float ch1 = drawCursorCard(drawY, false);
+            drawY += ch1 + 9.0f;
+            float ch2 = drawAntigravityCard(drawY, false);
+            drawY += ch2;
+            if (shouldShowCodexInOverview(snap)) {
+                drawY += 9.0f;
+                drawCodexCard(drawY, false);
+            }
             break;
         }
         case PanelTab::Cursor:
-            y += drawCursorCard(y, true);
+            drawCursorCard(drawY, true);
             break;
         case PanelTab::Antigravity:
-            y += drawAntigravityCard(y, true);
+            drawAntigravityCard(drawY, true);
             break;
+        case PanelTab::Gpt:
+            drawCodexCard(drawY, true);
+            break;
+    }
+    rt->PopAxisAlignedClip();
+
+    // Subtle frosted scroll thumb only when content actually overflows viewport
+    if (totalContentH > viewH + 2.0f) {
+        float thumbH = std::max(28.0f, viewH * (viewH / totalContentH));
+        float ratio = clampedScroll / std::max(1.0f, totalContentH - viewH);
+        float ty = scrollViewport.top + (viewH - thumbH) * ratio;
+        fillRounded(rt, D2D1::RectF(cardRect.right - 6.0f, ty, cardRect.right - 3.0f, ty + thumbH),
+                    1.5f, theme::rgba(1, 1, 1, 0.22f));
     }
 
     // ---- 4) FOOTER ----
-    float footerTop = cardRect.bottom - 14.0f - 28.0f;
     {
         ComPtr<ID2D1SolidColorBrush> db;
         if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(1, 1, 1, 0.08f), &db))) {
@@ -1593,11 +1930,15 @@ void FloatingHudWindow::renderFrame() {
     opt.animCursorApi = rollCursorApi_.current;
     opt.animAg5h = rollAg5h_.current;
     opt.animAgWeekly = rollAgWeekly_.current;
+    opt.animGptUsed = rollGptUsed_.current;
+    opt.animGptSecondaryUsed = rollGptSecondaryUsed_.current;
+    opt.animGptTodayTokens = rollGptTodayTokens_.current;
     opt.animTodayTokens = rollTodayTokens_.current;
     opt.animWeekTokens = rollWeekTokens_.current;
     opt.animAllTokens = rollAllTokens_.current;
     opt.activeDeltaTokens = activeDeltaTokens_;
     opt.deltaToastAlpha = tokenPulseWave_.intensity();
+    opt.scrollY = scrollY_;
 
     d2dContext_->BeginDraw();
     d2dContext_->Clear(D2D1::ColorF(0, 0, 0, 0));
@@ -1716,8 +2057,9 @@ void FloatingHudWindow::applySettings(const AppSettings& s) {
 void FloatingHudWindow::onStateUpdated(bool tokenPulse) {
     UiSnapshot next = state_.snapshot();
     bool tabChanged = (next.activeTab != snap_.activeTab);
-    bool dataLoaded = (!snap_.cursor && next.cursor) || (!snap_.agQuota && next.agQuota);
+    bool dataLoaded = (!snap_.cursor && next.cursor) || (!snap_.agQuota && next.agQuota) || (!snap_.codex && next.codex);
     snap_ = std::move(next);
+    if (tabChanged) scrollY_ = 0.0f;
 
     if (tokenPulse || snap_.lastTokenPulseSeq != lastSeenPulseSeq_) {
         lastSeenPulseSeq_ = snap_.lastTokenPulseSeq;
@@ -1760,6 +2102,13 @@ void FloatingHudWindow::syncTargetsFromSnapshot(bool instant) {
         rollAg5h_.setTarget(snap_.agQuota->highestFiveHourUsed().value_or(0.0), eco);
         rollAgWeekly_.setTarget(snap_.agQuota->highestWeeklyUsed().value_or(0.0), eco);
     }
+    if (snap_.codex) {
+        if (snap_.codex->primaryWindow) rollGptUsed_.setTarget(snap_.codex->primaryWindow->usedPercent, eco);
+        if (snap_.codex->secondaryWindow) rollGptSecondaryUsed_.setTarget(snap_.codex->secondaryWindow->usedPercent, eco);
+    }
+    if (snap_.codexHistory) {
+        rollGptTodayTokens_.setTarget(static_cast<double>(snap_.codexHistory->todayTokens), eco);
+    }
     if (snap_.agHistory) {
         bool inc = snap_.settings.includeCliTokens;
         rollTodayTokens_.setTarget(static_cast<double>(snap_.agHistory->today(inc).totalTokens()), eco);
@@ -1785,11 +2134,19 @@ void FloatingHudWindow::updateWindowGeometry(float newDipW, float newDipH, bool 
         if (anchorBottom_) ny = oldRc.bottom - physH;
     }
 
-    // Clamp cleanly inside current monitor work area
+    // Clamp cleanly inside current monitor work area (also caps height so content scrolls smoothly on smaller screens)
     HMONITOR mon = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{sizeof(mi)};
     if (GetMonitorInfoW(mon, &mi)) {
         int pad = static_cast<int>(8.0f * dpiScale_);
+        int maxWorkH = std::max(240, static_cast<int>(mi.rcWork.bottom - mi.rcWork.top) - pad * 2);
+        if (physH > maxWorkH) {
+            physH = maxWorkH;
+            newDipH = static_cast<float>(physH) / dpiScale_;
+        }
+        if (preserveAnchor && anchorBottom_) {
+            ny = oldRc.bottom - physH;
+        }
         nx = std::clamp(nx, static_cast<int>(mi.rcWork.left) + pad,
                         std::max(static_cast<int>(mi.rcWork.left) + pad, static_cast<int>(mi.rcWork.right) - physW - pad));
         ny = std::clamp(ny, static_cast<int>(mi.rcWork.top) + pad,
@@ -1798,6 +2155,10 @@ void FloatingHudWindow::updateWindowGeometry(float newDipW, float newDipH, bool 
 
     dipWidth_ = newDipW;
     dipHeight_ = newDipH;
+    float margin = (snap_.settings.glassMaterial == GlassMaterial::PureFrostGlass) ? kPureFrostMargin : 0.0f;
+    float viewH = std::max(1.0f, (dipHeight_ - margin * 2.0f) - (15.0f + 36.0f + 10.0f + 30.0f + 12.0f + 14.0f + 28.0f + 9.0f));
+    maxScrollY_ = expanded_ ? std::max(0.0f, measureExpandedContentHeight(snap_) - viewH) : 0.0f;
+    scrollY_ = std::clamp(scrollY_, 0.0f, maxScrollY_);
     SetWindowPos(hwnd_, nullptr, nx, ny, physW, physH, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
@@ -1915,6 +2276,9 @@ bool FloatingHudWindow::stepAnimations(float dt) {
     active |= rollCursorApi_.step(dt);
     active |= rollAg5h_.step(dt);
     active |= rollAgWeekly_.step(dt);
+    active |= rollGptUsed_.step(dt);
+    active |= rollGptSecondaryUsed_.step(dt);
+    active |= rollGptTodayTokens_.step(dt);
     active |= rollTodayTokens_.step(dt);
     active |= rollWeekTokens_.step(dt);
     active |= rollAllTokens_.step(dt);
@@ -1948,6 +2312,9 @@ void FloatingHudWindow::handleHitAction(HitZone::Kind kind) {
         case HitZone::Kind::TabAntigravity:
             state_.setActiveTab(PanelTab::Antigravity);
             break;
+        case HitZone::Kind::TabGpt:
+            state_.setActiveTab(PanelTab::Gpt);
+            break;
         case HitZone::Kind::Refresh:
             sheenWave_.trigger(1.0f);
             state_.refreshAll();
@@ -1958,6 +2325,9 @@ void FloatingHudWindow::handleHitAction(HitZone::Kind kind) {
             break;
         case HitZone::Kind::RetryAntigravity:
             state_.refreshAntigravityAsync();
+            break;
+        case HitZone::Kind::RetryCodex:
+            state_.refreshCodexAsync();
             break;
         case HitZone::Kind::Settings:
             if (callbacks_.onOpenSettings) callbacks_.onOpenSettings();
@@ -2129,6 +2499,15 @@ LRESULT FloatingHudWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
             // Right-clicking floating HUD opens the same native dark glass menu as the tray icon
             if (callbacks_.onTrayMessage) {
                 callbacks_.onTrayMessage(WM_CONTEXTMENU, 0);
+            }
+            return 0;
+        }
+
+        case WM_MOUSEWHEEL: {
+            if (expanded_ && maxScrollY_ > 0.5f) {
+                short delta = GET_WHEEL_DELTA_WPARAM(wParam);
+                scrollY_ = std::clamp(scrollY_ - static_cast<float>(delta) * 0.35f, 0.0f, maxScrollY_);
+                renderFrame();
             }
             return 0;
         }

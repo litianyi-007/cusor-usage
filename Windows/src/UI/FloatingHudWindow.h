@@ -34,11 +34,15 @@ struct HudRenderOptions {
     double animCursorApi = 0.0;
     double animAg5h = 0.0;
     double animAgWeekly = 0.0;
+    double animGptUsed = 0.0;
+    double animGptSecondaryUsed = 0.0;
+    double animGptTodayTokens = 0.0;
     double animTodayTokens = 0.0;
     double animWeekTokens = 0.0;
     double animAllTokens = 0.0;
     int64_t activeDeltaTokens = 0;
     float deltaToastAlpha = 0.0f;
+    float scrollY = 0.0f;
 };
 
 struct HitZone {
@@ -48,13 +52,15 @@ struct HitZone {
         TabOverview,
         TabCursor,
         TabAntigravity,
+        TabGpt,
         Refresh,
         Settings,
         PinToggle,
         ClickThroughToggle,
         HideToTray,
         RetryCursor,
-        RetryAntigravity
+        RetryAntigravity,
+        RetryCodex
     };
     Kind kind = Kind::None;
     D2D1_RECT_F rect{};
@@ -163,9 +169,14 @@ private:
     RollingValue rollCursorApi_;
     RollingValue rollAg5h_;
     RollingValue rollAgWeekly_;
+    RollingValue rollGptUsed_;
+    RollingValue rollGptSecondaryUsed_;
+    RollingValue rollGptTodayTokens_;
     RollingValue rollTodayTokens_;
     RollingValue rollWeekTokens_;
     RollingValue rollAllTokens_;
+    float scrollY_ = 0.0f;
+    float maxScrollY_ = 0.0f;
 
     PulseWave tokenPulseWave_;
     PulseWave sheenWave_;

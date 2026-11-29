@@ -75,6 +75,16 @@ CursorAPI::HttpResponse CursorAPI::postConnectJson(const std::wstring& path, con
         return resp;
     }
 
+    for (unsigned char c : token) {
+        if (c <= 0x1F || c == 0x7F) {
+            resp.transportError = "Token 格式无效";
+            return resp;
+        }
+    }
+
+    DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
     std::wstring headers =
         L"Authorization: Bearer " + Formatting::toWide(token) + L"\r\n"
         L"Content-Type: application/json\r\n"
@@ -82,14 +92,18 @@ CursorAPI::HttpResponse CursorAPI::postConnectJson(const std::wstring& path, con
         L"Accept: application/json\r\n";
 
     static constexpr char kPayload[] = "{}";
-    if (!WinHttpSendRequest(
+    BOOL sent = WinHttpSendRequest(
             request,
             headers.c_str(),
             static_cast<DWORD>(headers.size()),
             const_cast<char*>(kPayload),
             2,
             2,
-            0)) {
+            0);
+    if (!headers.empty()) {
+        SecureZeroMemory(headers.data(), headers.size() * sizeof(wchar_t));
+    }
+    if (!sent) {
         resp.transportError = winErrorMessage(GetLastError());
         return resp;
     }

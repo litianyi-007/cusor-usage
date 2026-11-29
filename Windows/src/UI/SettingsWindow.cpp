@@ -117,11 +117,13 @@ void SettingsWindow::renderScene(
     const UiSnapshot& snap,
     const std::string& cursorMsg,
     const std::string& agyMsg,
+    const std::string& codexMsg,
     int hoveredId,
     bool screenshotPlaceholders,
     std::vector<SettingsHitZone>* outZones,
     D2D1_RECT_F* outCursorEditRect,
     D2D1_RECT_F* outAgyEditRect,
+    D2D1_RECT_F* outCodexEditRect,
     D2D1_RECT_F* outSliderTrackRect) {
     if (outZones) outZones->clear();
     int nextId = 1;
@@ -220,7 +222,7 @@ void SettingsWindow::renderScene(
              theme::kTextPrimary, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     cy += 24.0f;
 
-    cy = drawSegmented(cy, "悬浮胶囊显示", {"双端", "仅 Cursor", "仅 Antigravity", "仅 Token"},
+    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Cursor", "AG", "GPT", "Token"},
                        static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode) + 9.0f;
 
     cy = drawSegmented(cy, "窗口玻璃材质", {"液态亚克力", "云母玻璃", "纯透磨砂"},
@@ -283,10 +285,10 @@ void SettingsWindow::renderScene(
         drawToggleSwitch(rt, dw, tr, toggles[i].title, toggles[i].val, hov);
     }
 
-    y = card1.bottom + 11.0f;
+    y = card1.bottom + 10.0f;
 
     // ---- CARD 2: Cursor · Grok Auth ----
-    D2D1_RECT_F card2 = D2D1::RectF(x0, y, x1, y + 112.0f);
+    D2D1_RECT_F card2 = D2D1::RectF(x0, y, x1, y + 100.0f);
     fillRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.048f));
     strokeRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
 
@@ -328,7 +330,7 @@ void SettingsWindow::renderScene(
     y = card2.bottom + 10.0f;
 
     // ---- CARD 3: Antigravity 2.0 Data Source ----
-    D2D1_RECT_F card3 = D2D1::RectF(x0, y, x1, y + 132.0f);
+    D2D1_RECT_F card3 = D2D1::RectF(x0, y, x1, y + 120.0f);
     fillRR(rt, card3, 14.0f, theme::rgba(1, 1, 1, 0.048f));
     strokeRR(rt, card3, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
 
@@ -373,21 +375,79 @@ void SettingsWindow::renderScene(
     strokeRR(rt, rstAgyR, 7.0f, theme::rgba(1, 1, 1, 0.12f), 0.75f);
     drawText(rt, dw, "自动", rstAgyR, theme::kTextPrimary, 10.8f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER);
 
-    c3y += 34.0f;
+    c3y += 33.0f;
 
     D2D1_RECT_F cliRow = D2D1::RectF(x0 + 12.0f, c3y, x1 - 12.0f, c3y + 26.0f);
     bool hCli = addZone(SettingsHitZone::Kind::ToggleIncludeCli, cliRow);
     drawToggleSwitch(rt, dw, cliRow, "本地 Token 统计包含 CLI 会话 (~/.gemini/antigravity-cli)", s.includeCliTokens, hCli);
 
     if (!agyMsg.empty()) {
-        drawText(rt, dw, agyMsg, D2D1::RectF(x0 + 14.0f, c3y + 30.0f, x1 - 12.0f, c3y + 46.0f),
+        drawText(rt, dw, agyMsg, D2D1::RectF(x0 + 14.0f, c3y + 28.0f, x1 - 12.0f, c3y + 44.0f),
                  theme::kGeminiEmerald, 10.4f);
+    }
+
+    y = card3.bottom + 10.0f;
+
+    // ---- CARD 4: GPT · Codex Data Source ----
+    D2D1_RECT_F card4 = D2D1::RectF(x0, y, x1, y + 90.0f);
+    fillRR(rt, card4, 14.0f, theme::rgba(1, 1, 1, 0.048f));
+    strokeRR(rt, card4, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
+
+    float c4y = card4.top + 10.0f;
+    BrandIcon::drawGptBadge(rt, d2dFactory, D2D1::RectF(x0 + 12.0f, c4y + 1.0f, x0 + 28.0f, c4y + 17.0f));
+    drawText(rt, dw, "GPT · Codex 订阅余额",
+             D2D1::RectF(x0 + 34.0f, c4y, x0 + 188.0f, c4y + 18.0f),
+             theme::kTextPrimary, 12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+
+    std::string codexStatus = snap.resolvedCodexAuthPath
+                                  ? ("auth: " + Formatting::abbreviateHomePath(*snap.resolvedCodexAuthPath))
+                                  : "Codex 登录：未检测到";
+    drawText(rt, dw, codexStatus, D2D1::RectF(x0 + 184.0f, c4y + 1.0f, x1 - 12.0f, c4y + 17.0f),
+             theme::kTextSecondary, 10.2f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    c4y += 23.0f;
+
+    D2D1_RECT_F gEditR = D2D1::RectF(x0 + 12.0f, c4y, x1 - 154.0f, c4y + 26.0f);
+    fillRR(rt, gEditR, 7.0f, theme::rgba(0.04f, 0.05f, 0.09f, 0.85f));
+    strokeRR(rt, gEditR, 7.0f, theme::rgba(1, 1, 1, 0.16f), 0.85f);
+    if (outCodexEditRect) *outCodexEditRect = D2D1::RectF(gEditR.left + 6.0f, gEditR.top + 4.0f, gEditR.right - 6.0f, gEditR.bottom - 4.0f);
+    if (screenshotPlaceholders) {
+        drawText(rt, dw, s.customCodexPath.empty() ? "自定义 .codex 目录或 auth.json（留空自动发现）" : s.customCodexPath,
+                 D2D1::RectF(gEditR.left + 8.0f, gEditR.top, gEditR.right - 8.0f, gEditR.bottom),
+                 theme::kTextMuted, 10.6f);
+    }
+
+    D2D1_RECT_F browseCodexR = D2D1::RectF(gEditR.right + 6.0f, c4y, gEditR.right + 50.0f, c4y + 26.0f);
+    bool hBrC = addZone(SettingsHitZone::Kind::BrowseCodexPath, browseCodexR);
+    fillRR(rt, browseCodexR, 7.0f, theme::rgba(1, 1, 1, hBrC ? 0.15f : 0.075f));
+    strokeRR(rt, browseCodexR, 7.0f, theme::rgba(1, 1, 1, 0.12f), 0.75f);
+    drawText(rt, dw, "浏览", browseCodexR, theme::kTextPrimary, 10.8f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    D2D1_RECT_F saveCodexR = D2D1::RectF(browseCodexR.right + 5.0f, c4y, browseCodexR.right + 49.0f, c4y + 26.0f);
+    bool hSaC = addZone(SettingsHitZone::Kind::SaveCodexPath, saveCodexR);
+    fillRR(rt, saveCodexR, 7.0f, theme::rgba(0.16f, 0.82f, 0.65f, hSaC ? 0.34f : 0.22f));
+    strokeRR(rt, saveCodexR, 7.0f, theme::rgba(0.24f, 0.90f, 0.74f, 0.36f), 0.75f);
+    drawText(rt, dw, "保存", saveCodexR, theme::kTextPrimary, 10.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    D2D1_RECT_F rstCodexR = D2D1::RectF(saveCodexR.right + 5.0f, c4y, x1 - 12.0f, c4y + 26.0f);
+    bool hRaC = addZone(SettingsHitZone::Kind::ResetCodexPath, rstCodexR);
+    fillRR(rt, rstCodexR, 7.0f, theme::rgba(1, 1, 1, hRaC ? 0.15f : 0.075f));
+    strokeRR(rt, rstCodexR, 7.0f, theme::rgba(1, 1, 1, 0.12f), 0.75f);
+    drawText(rt, dw, "自动", rstCodexR, theme::kTextPrimary, 10.8f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    c4y += 31.0f;
+    if (!codexMsg.empty()) {
+        drawText(rt, dw, codexMsg, D2D1::RectF(x0 + 14.0f, c4y, x1 - 12.0f, c4y + 16.0f),
+                 theme::kGptMint, 10.4f);
+    } else {
+        drawText(rt, dw, "只读复用本机 Codex / ChatGPT 登录态查询订阅配额余额与本地 Token。",
+                 D2D1::RectF(x0 + 14.0f, c4y, x1 - 12.0f, c4y + 16.0f),
+                 theme::kTextMuted, 10.1f);
     }
 
     // Footer privacy notice
     drawText(rt, dw,
              "所有凭据仅加密存于本机 Windows 凭据管理器 / DPAPI；本地数据库均以只读方式访问。",
-             D2D1::RectF(x0 + 2.0f, card3.bottom + 9.0f, x1 - 2.0f, kDipHeight - 8.0f),
+             D2D1::RectF(x0 + 2.0f, card4.bottom + 8.0f, x1 - 2.0f, kDipHeight - 8.0f),
              theme::kTextMuted, 10.0f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER, true);
 }
 
@@ -408,9 +468,13 @@ SettingsWindow::~SettingsWindow() {
 void SettingsWindow::showOrFocus(HINSTANCE hInst) {
     cursorMessage_.clear();
     agyMessage_.clear();
+    codexMessage_.clear();
     if (hwnd_ && IsWindow(hwnd_)) {
         if (editAgy_) {
             SetWindowTextW(editAgy_, Formatting::toWide(state_.settings().customAgyPath).c_str());
+        }
+        if (editCodex_) {
+            SetWindowTextW(editCodex_, Formatting::toWide(state_.settings().customCodexPath).c_str());
         }
         ShowWindow(hwnd_, SW_SHOW);
         SetForegroundWindow(hwnd_);
@@ -454,7 +518,7 @@ void SettingsWindow::showOrFocus(HINSTANCE hInst) {
     int pw = static_cast<int>(std::ceil(kDipWidth * dpiScale_));
     int ph = static_cast<int>(std::ceil(kDipHeight * dpiScale_));
     int cx = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - pw) / 2;
-    int cy = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - ph) / 2;
+    int cy = std::max<int>(mi.rcWork.top, mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - ph) / 2);
     SetWindowPos(hwnd_, HWND_TOPMOST, cx, cy, pw, ph, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
 
     DwmGlass::applySettingsBackdrop(hwnd_, state_.settings().glassMaterial);
@@ -474,6 +538,13 @@ void SettingsWindow::showOrFocus(HINSTANCE hInst) {
     SendMessageW(editAgy_, EM_SETCUEBANNER, TRUE,
                  reinterpret_cast<LPARAM>(L"自定义 agy.exe 路径（留空自动发现）"));
 
+    editCodex_ = CreateWindowExW(
+        0, L"EDIT", Formatting::toWide(state_.settings().customCodexPath).c_str(),
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+        0, 0, 100, 20, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdCodexEdit)), hInst, nullptr);
+    SendMessageW(editCodex_, EM_SETCUEBANNER, TRUE,
+                 reinterpret_cast<LPARAM>(L"自定义 .codex 目录或 auth.json（留空自动发现）"));
+
     updateEditFonts();
     ensureRenderTarget();
     render();
@@ -488,6 +559,7 @@ void SettingsWindow::closeWindow() {
     hwnd_ = nullptr;
     editCursor_ = nullptr;
     editAgy_ = nullptr;
+    editCodex_ = nullptr;
     renderTarget_.Reset();
 }
 
@@ -506,6 +578,7 @@ void SettingsWindow::updateEditFonts() {
         DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
     if (editCursor_) SendMessageW(editCursor_, WM_SETFONT, reinterpret_cast<WPARAM>(editFont_), TRUE);
     if (editAgy_) SendMessageW(editAgy_, WM_SETFONT, reinterpret_cast<WPARAM>(editFont_), TRUE);
+    if (editCodex_) SendMessageW(editCodex_, WM_SETFONT, reinterpret_cast<WPARAM>(editFont_), TRUE);
 }
 
 bool SettingsWindow::ensureRenderTarget() {
@@ -543,13 +616,13 @@ void SettingsWindow::render() {
     renderTarget_->SetDpi(96.0f * dpiScale_, 96.0f * dpiScale_);
 
     auto snap = state_.snapshot();
-    D2D1_RECT_F cursorEditR{}, agyEditR{};
+    D2D1_RECT_F cursorEditR{}, agyEditR{}, codexEditR{};
 
     renderTarget_->BeginDraw();
     renderTarget_->Clear(D2D1::ColorF(0, 0, 0, 0));
     renderScene(renderTarget_.Get(), d2dFactory_.Get(), dwriteFactory_.Get(), snap,
-                cursorMessage_, agyMessage_, hoveredId_, false,
-                &zones_, &cursorEditR, &agyEditR, &sliderTrackRect_);
+                cursorMessage_, agyMessage_, codexMessage_, hoveredId_, false,
+                &zones_, &cursorEditR, &agyEditR, &codexEditR, &sliderTrackRect_);
     HRESULT hr = renderTarget_->EndDraw();
     if (hr == D2DERR_RECREATE_TARGET) {
         renderTarget_.Reset();
@@ -570,6 +643,7 @@ void SettingsWindow::render() {
     };
     moveEdit(editCursor_, cursorEditR);
     moveEdit(editAgy_, agyEditR);
+    moveEdit(editCodex_, codexEditR);
 }
 
 void SettingsWindow::updateOpacityFromDipX(float dipX) {
@@ -598,6 +672,23 @@ void SettingsWindow::browseForAgyExe() {
     if (GetOpenFileNameW(&ofn)) {
         SetWindowTextW(editAgy_, fileBuf);
         agyMessage_ = state_.saveCustomAgyPath(Formatting::toUtf8(fileBuf));
+        render();
+    }
+}
+
+void SettingsWindow::browseForCodexAuth() {
+    wchar_t fileBuf[MAX_PATH * 2]{};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd_;
+    ofn.lpstrFilter = L"Codex Auth (auth.json)\0auth.json;*.json\0所有文件 (*.*)\0*.*\0";
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = static_cast<DWORD>(std::size(fileBuf));
+    ofn.lpstrTitle = L"选择 Codex auth.json 文件";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&ofn)) {
+        SetWindowTextW(editCodex_, fileBuf);
+        codexMessage_ = state_.saveCustomCodexPath(Formatting::toUtf8(fileBuf));
         render();
     }
 }
@@ -678,6 +769,18 @@ void SettingsWindow::handleZoneClick(const SettingsHitZone& z) {
         case SettingsHitZone::Kind::ResetAgyPath:
             SetWindowTextW(editAgy_, L"");
             agyMessage_ = state_.resetCustomAgyPath();
+            break;
+        case SettingsHitZone::Kind::BrowseCodexPath:
+            browseForCodexAuth();
+            return;
+        case SettingsHitZone::Kind::SaveCodexPath: {
+            std::string p = getEditTextUtf8(editCodex_);
+            codexMessage_ = state_.saveCustomCodexPath(p);
+            break;
+        }
+        case SettingsHitZone::Kind::ResetCodexPath:
+            SetWindowTextW(editCodex_, L"");
+            codexMessage_ = state_.resetCustomCodexPath();
             break;
         default:
             return;
@@ -837,6 +940,7 @@ LRESULT SettingsWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
             hwnd_ = nullptr;
             editCursor_ = nullptr;
             editAgy_ = nullptr;
+            editCodex_ = nullptr;
             renderTarget_.Reset();
             return 0;
     }
