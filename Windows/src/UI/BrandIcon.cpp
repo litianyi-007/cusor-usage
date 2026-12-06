@@ -172,58 +172,87 @@ void BrandIcon::drawGGIcon(
     float s = size / 100.0f;
     float ox = rect.left + (rect.right - rect.left - size) * 0.5f;
     float oy = rect.top + (rect.bottom - rect.top - size) * 0.5f;
+    D2D1_POINT_2F nexus(ox + 50.0f * s, oy + 54.0f * s);
 
-    // Optional soft ambient aura bloom during token pulse / active refresh
-    if (glowPulse > 0.01f) {
+    // 1) Soft tri-tone ambient aura bloom (intensifies dynamically during token pulse)
+    {
+        float auraAlpha = 0.14f + 0.34f * glowPulse;
         D2D1_GRADIENT_STOP glowStops[2] = {
-            {0.0f, theme::rgba(0.24f, 0.84f, 0.78f, 0.42f * glowPulse)},
-            {1.0f, theme::rgba(0.24f, 0.84f, 0.78f, 0.0f)},
+            {0.0f, theme::rgba(0.28f, 0.80f, 0.86f, auraAlpha)},
+            {1.0f, theme::rgba(0.28f, 0.80f, 0.86f, 0.0f)},
         };
         ComPtr<ID2D1GradientStopCollection> sc;
         if (SUCCEEDED(rt->CreateGradientStopCollection(glowStops, 2, &sc))) {
             ComPtr<ID2D1RadialGradientBrush> rb;
-            auto center = D2D1::Point2F(ox + 50.0f * s, oy + 50.0f * s);
             if (SUCCEEDED(rt->CreateRadialGradientBrush(
-                    D2D1::RadialGradientBrushProperties(center, D2D1::Point2F(0, 0), 56.0f * s, 56.0f * s),
+                    D2D1::RadialGradientBrushProperties(nexus, D2D1::Point2F(0, 0), 48.0f * s, 48.0f * s),
                     sc.Get(), &rb))) {
-                rt->FillEllipse(D2D1::Ellipse(center, 56.0f * s, 56.0f * s), rb.Get());
+                rt->FillEllipse(D2D1::Ellipse(nexus, 48.0f * s, 48.0f * s), rb.Get());
             }
         }
     }
 
-    // Left G (Grok / Cursor: blue -> purple -> coral -> orange)
-    const D2D1_GRADIENT_STOP leftStops[4] = {
-        {0.00f, theme::rgba(0.30f, 0.45f, 0.98f, 1.0f)},
-        {0.38f, theme::rgba(0.62f, 0.33f, 0.96f, 1.0f)},
-        {0.72f, theme::rgba(0.96f, 0.34f, 0.56f, 1.0f)},
-        {1.00f, theme::rgba(0.99f, 0.62f, 0.24f, 1.0f)},
-    };
-    drawStylizedG(rt, factory,
-                  D2D1::Point2F(ox + 26.0f * s, oy + 48.0f * s),
-                  17.5f * s, 9.5f * s, leftStops, 4);
-
-    // Right G (Antigravity / Gemini: cyan -> emerald -> Google blue)
-    const D2D1_GRADIENT_STOP rightStops[3] = {
-        {0.00f, theme::rgba(0.09f, 0.78f, 0.88f, 1.0f)},
-        {0.50f, theme::rgba(0.16f, 0.84f, 0.58f, 1.0f)},
-        {1.00f, theme::rgba(0.26f, 0.52f, 0.96f, 1.0f)},
-    };
-    drawStylizedG(rt, factory,
-                  D2D1::Point2F(ox + 74.0f * s, oy + 52.0f * s),
-                  17.5f * s, 9.5f * s, rightStops, 3);
-
-    // Warm orange floating orb (top center)
-    ComPtr<ID2D1SolidColorBrush> orbBrush;
-    if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(0.99f, 0.64f, 0.22f, 0.96f), &orbBrush))) {
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(ox + 50.0f * s, oy + 19.0f * s), 5.0f * s, 5.0f * s), orbBrush.Get());
+    // 2) Luminous orbital ring connecting the 3 G constellations (Grok · Gemini · GPT)
+    {
+        float ringR = 25.5f * s;
+        const D2D1_GRADIENT_STOP ringStops[3] = {
+            {0.00f, theme::rgba(0.72f, 0.40f, 0.98f, 0.42f + 0.25f * glowPulse)},
+            {0.50f, theme::rgba(0.14f, 0.84f, 0.82f, 0.44f + 0.25f * glowPulse)},
+            {1.00f, theme::rgba(0.98f, 0.74f, 0.28f, 0.42f + 0.25f * glowPulse)},
+        };
+        ComPtr<ID2D1GradientStopCollection> rsc;
+        ComPtr<ID2D1LinearGradientBrush> rlb;
+        if (SUCCEEDED(rt->CreateGradientStopCollection(ringStops, 3, &rsc)) &&
+            SUCCEEDED(rt->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(
+                    D2D1::Point2F(nexus.x - ringR, nexus.y - ringR),
+                    D2D1::Point2F(nexus.x + ringR, nexus.y + ringR)),
+                rsc.Get(), &rlb))) {
+            rt->DrawEllipse(D2D1::Ellipse(nexus, ringR, ringR), rlb.Get(), std::max(0.9f, 2.4f * s));
+        }
     }
 
-    // Bottom four-point Gemini sparkle (animated rotation!)
+    // 3) Three sculptural G emblems in an equilateral Tri-G constellation:
+    //    Top = Grok (indigo -> violet -> coral -> solar orange)
+    //    Bottom-Left = Gemini (cyan -> emerald -> Google blue)
+    //    Bottom-Right = GPT (mint -> jade -> luminous gold)
+    const float gRadius = 15.8f * s;
+    const float gStroke = 8.4f * s;
+
+    const D2D1_GRADIENT_STOP grokStops[4] = {
+        {0.00f, theme::rgba(0.32f, 0.46f, 0.99f, 1.0f)},
+        {0.38f, theme::rgba(0.64f, 0.34f, 0.97f, 1.0f)},
+        {0.72f, theme::rgba(0.97f, 0.35f, 0.56f, 1.0f)},
+        {1.00f, theme::rgba(1.00f, 0.64f, 0.24f, 1.0f)},
+    };
+    drawStylizedG(rt, factory,
+                  D2D1::Point2F(ox + 50.0f * s, oy + 26.5f * s),
+                  gRadius, gStroke, grokStops, 4);
+
+    const D2D1_GRADIENT_STOP geminiStops[3] = {
+        {0.00f, theme::rgba(0.08f, 0.80f, 0.92f, 1.0f)},
+        {0.50f, theme::rgba(0.16f, 0.86f, 0.62f, 1.0f)},
+        {1.00f, theme::rgba(0.28f, 0.54f, 0.98f, 1.0f)},
+    };
+    drawStylizedG(rt, factory,
+                  D2D1::Point2F(ox + 26.5f * s, oy + 69.0f * s),
+                  gRadius, gStroke, geminiStops, 3);
+
+    const D2D1_GRADIENT_STOP gptStops[3] = {
+        {0.00f, theme::rgba(0.12f, 0.88f, 0.62f, 1.0f)},
+        {0.52f, theme::rgba(0.36f, 0.88f, 0.66f, 1.0f)},
+        {1.00f, theme::rgba(1.00f, 0.78f, 0.26f, 1.0f)},
+    };
+    drawStylizedG(rt, factory,
+                  D2D1::Point2F(ox + 73.5f * s, oy + 69.0f * s),
+                  gRadius, gStroke, gptStops, 3);
+
+    // 4) Central radiant star core nestled inside the negative-space triangle
     drawSparkle(rt, factory,
-                D2D1::Point2F(ox + 50.0f * s, oy + 81.0f * s),
-                (8.5f + glowPulse * 2.0f) * s,
+                nexus,
+                (9.2f + glowPulse * 2.4f) * s,
                 2.8f * s,
-                theme::rgba(1.0f, 1.0f, 1.0f, 0.94f),
+                theme::rgba(1.0f, 1.0f, 1.0f, 0.96f),
                 sparkleAngleDeg);
 }
 
@@ -392,13 +421,13 @@ void BrandIcon::drawAppIcon(ID2D1RenderTarget* rt, ID2D1Factory* factory, D2D1_R
         rt->DrawRoundedRectangle(rr, rim.Get(), std::max(1.0f, s * 0.012f));
     }
 
-    // Central GG
-    float ggSz = s * 0.70f;
+    // Central Tri-G Emblem (Grok · Gemini · GPT)
+    float ggSz = s * 0.68f;
     float gx = rect.left + (s - ggSz) * 0.5f;
-    float gy = rect.top + (s - ggSz) * 0.5f - s * 0.05f;
+    float gy = rect.top + (s - ggSz) * 0.5f - s * 0.055f;
     drawGGIcon(rt, factory, D2D1::RectF(gx, gy, gx + ggSz, gy + ggSz));
 
-    // Bottom dual gauge arcs
+    // Bottom tri-segment gauge arcs (Grok coral · Gemini cyan-emerald · GPT gold)
     ComPtr<ID2D1StrokeStyle> ss;
     factory->CreateStrokeStyle(
         D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND),
@@ -406,8 +435,8 @@ void BrandIcon::drawAppIcon(ID2D1RenderTarget* rt, ID2D1Factory* factory, D2D1_R
 
     auto drawArc = [&](float startMacDeg, float endMacDeg, D2D1_COLOR_F color) {
         float cx = rect.left + s * 0.5f;
-        float cy = rect.top + s * 0.56f;
-        float r = s * 0.33f;
+        float cy = rect.top + s * 0.54f;
+        float r = s * 0.365f;
         ComPtr<ID2D1PathGeometry> geo;
         if (FAILED(factory->CreatePathGeometry(&geo))) return;
         ComPtr<ID2D1GeometrySink> sink;
@@ -428,12 +457,13 @@ void BrandIcon::drawAppIcon(ID2D1RenderTarget* rt, ID2D1Factory* factory, D2D1_R
 
         ComPtr<ID2D1SolidColorBrush> b;
         if (SUCCEEDED(rt->CreateSolidColorBrush(color, &b))) {
-            rt->DrawGeometry(geo.Get(), b.Get(), std::max(1.5f, s * 0.036f), ss.Get());
+            rt->DrawGeometry(geo.Get(), b.Get(), std::max(1.5f, s * 0.034f), ss.Get());
         }
     };
 
-    drawArc(215.0f, 264.0f, theme::rgba(0.96f, 0.42f, 0.54f, 0.92f));
-    drawArc(276.0f, 325.0f, theme::rgba(0.16f, 0.85f, 0.66f, 0.92f));
+    drawArc(214.0f, 246.0f, theme::rgba(0.96f, 0.42f, 0.56f, 0.94f)); // Grok
+    drawArc(254.0f, 286.0f, theme::rgba(0.14f, 0.85f, 0.72f, 0.94f)); // Gemini
+    drawArc(294.0f, 326.0f, theme::rgba(0.99f, 0.76f, 0.28f, 0.94f)); // GPT
 }
 
 HICON BrandIcon::createTrayIcon(int sizePx, int badgeStatus) {

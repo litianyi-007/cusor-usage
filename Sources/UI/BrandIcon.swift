@@ -4,7 +4,7 @@ import AppKit
 /// 寓意：左 G = Grok (Cursor 第一方生态)，右 G = Antigravity (Google Gemini IDE/桌面端)。
 enum BrandIcon {
 
-    /// 菜单栏与面板头部的抽象派双 G 彩色图标（支持任意尺寸无损矢量绘制）
+    /// 菜单栏与面板头部的创意三 G 星环彩色图标（Grok · Gemini · GPT，支持任意尺寸无损矢量绘制）
     static func makeGGIcon(size: CGFloat) -> NSImage {
         let s = size / 100.0
         let image = NSImage(size: NSSize(width: size, height: size))
@@ -15,45 +15,91 @@ enum BrandIcon {
         ctx.setAllowsAntialiasing(true)
         ctx.setShouldAntialias(true)
 
-        // ---- 左 G（Grok / Cursor：蓝 → 紫 → 粉橙渐变） ----
+        let nexus = CGPoint(x: 50 * s, y: 46 * s)
+
+        // 1) 柔和中心星云光晕
+        let auraColors = [
+            NSColor(calibratedRed: 0.28, green: 0.80, blue: 0.86, alpha: 0.16).cgColor,
+            NSColor.clear.cgColor,
+        ] as CFArray
+        if let aura = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: auraColors, locations: [0, 1]) {
+            ctx.drawRadialGradient(aura, startCenter: nexus, startRadius: 0, endCenter: nexus, endRadius: 48 * s, options: [])
+        }
+
+        // 2) 串联三 G 的发光能量轨道环
+        ctx.saveGState()
+        let ringR = 25.5 * s
+        let ringPath = CGMutablePath()
+        ringPath.addEllipse(in: CGRect(x: nexus.x - ringR, y: nexus.y - ringR, width: ringR * 2, height: ringR * 2))
+        let strokedRing = ringPath.copy(strokingWithWidth: max(0.9, 2.4 * s), lineCap: .round, lineJoin: .round, miterLimit: 10)
+        ctx.addPath(strokedRing)
+        ctx.clip()
+        let ringColors = [
+            NSColor(calibratedRed: 0.72, green: 0.40, blue: 0.98, alpha: 0.44).cgColor,
+            NSColor(calibratedRed: 0.14, green: 0.84, blue: 0.82, alpha: 0.46).cgColor,
+            NSColor(calibratedRed: 0.98, green: 0.74, blue: 0.28, alpha: 0.44).cgColor,
+        ] as CFArray
+        if let ringGrad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: ringColors, locations: [0, 0.5, 1]) {
+            ctx.drawLinearGradient(
+                ringGrad,
+                start: CGPoint(x: nexus.x - ringR, y: nexus.y + ringR),
+                end: CGPoint(x: nexus.x + ringR, y: nexus.y - ringR),
+                options: []
+            )
+        }
+        ctx.restoreGState()
+
+        // 3) 等边三 G 星阵：上 = Grok，左下 = Gemini，右下 = GPT
+        let gRadius = 15.8 * s
+        let gStroke = 8.4 * s
+
         drawStylizedG(
             in: ctx,
-            center: CGPoint(x: 26 * s, y: 52 * s),
-            radius: 17.5 * s,
-            lineWidth: 9.5 * s,
+            center: CGPoint(x: 50 * s, y: 73.5 * s),
+            radius: gRadius,
+            lineWidth: gStroke,
             colors: [
-                NSColor(calibratedRed: 0.30, green: 0.45, blue: 0.98, alpha: 1).cgColor,
-                NSColor(calibratedRed: 0.62, green: 0.33, blue: 0.96, alpha: 1).cgColor,
-                NSColor(calibratedRed: 0.96, green: 0.34, blue: 0.56, alpha: 1).cgColor,
-                NSColor(calibratedRed: 0.99, green: 0.62, blue: 0.24, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.32, green: 0.46, blue: 0.99, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.64, green: 0.34, blue: 0.97, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.97, green: 0.35, blue: 0.56, alpha: 1).cgColor,
+                NSColor(calibratedRed: 1.00, green: 0.64, blue: 0.24, alpha: 1).cgColor,
             ],
             locations: [0.0, 0.38, 0.72, 1.0]
         )
 
-        // ---- 右 G（Antigravity / Gemini：青 → 翡翠绿 → Google 蓝渐变） ----
         drawStylizedG(
             in: ctx,
-            center: CGPoint(x: 74 * s, y: 48 * s),
-            radius: 17.5 * s,
-            lineWidth: 9.5 * s,
+            center: CGPoint(x: 26.5 * s, y: 31 * s),
+            radius: gRadius,
+            lineWidth: gStroke,
             colors: [
-                NSColor(calibratedRed: 0.09, green: 0.78, blue: 0.88, alpha: 1).cgColor,
-                NSColor(calibratedRed: 0.16, green: 0.84, blue: 0.58, alpha: 1).cgColor,
-                NSColor(calibratedRed: 0.26, green: 0.52, blue: 0.96, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.08, green: 0.80, blue: 0.92, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.16, green: 0.86, blue: 0.62, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.28, green: 0.54, blue: 0.98, alpha: 1).cgColor,
             ],
             locations: [0.0, 0.50, 1.0]
         )
 
-        // ---- 抽象点缀：中上方暖橙圆点 + 中下方星芒白点 ----
-        ctx.setFillColor(NSColor(calibratedRed: 0.99, green: 0.64, blue: 0.22, alpha: 0.96).cgColor)
-        ctx.fillEllipse(in: CGRect(x: 45 * s, y: 76 * s, width: 10 * s, height: 10 * s))
+        drawStylizedG(
+            in: ctx,
+            center: CGPoint(x: 73.5 * s, y: 31 * s),
+            radius: gRadius,
+            lineWidth: gStroke,
+            colors: [
+                NSColor(calibratedRed: 0.12, green: 0.88, blue: 0.62, alpha: 1).cgColor,
+                NSColor(calibratedRed: 0.36, green: 0.88, blue: 0.66, alpha: 1).cgColor,
+                NSColor(calibratedRed: 1.00, green: 0.78, blue: 0.26, alpha: 1).cgColor,
+            ],
+            locations: [0.0, 0.52, 1.0]
+        )
 
+        // 4) 中心四芒星核
         drawSparkle(
             in: ctx,
-            center: CGPoint(x: 50 * s, y: 19 * s),
-            outerRadius: 8.5 * s,
+            center: nexus,
+            outerRadius: 9.2 * s,
             innerRadius: 2.8 * s,
-            color: NSColor.white.withAlphaComponent(0.92).cgColor
+            color: NSColor.white.withAlphaComponent(0.96).cgColor
         )
 
         return image
@@ -159,32 +205,31 @@ enum BrandIcon {
         }
         ctx.restoreGState()
 
-        // 中央双 G 图标
-        let ggSize = s * 0.72
+        // 中央三 G 星环图标
+        let ggSize = s * 0.68
         let gg = makeGGIcon(size: ggSize)
         gg.draw(in: NSRect(
             x: (s - ggSize) / 2,
-            y: (s - ggSize) / 2 + s * 0.05,
+            y: (s - ggSize) / 2 + s * 0.055,
             width: ggSize,
             height: ggSize
         ))
 
-        // 底部双段计量弧（象征 Grok & Antigravity 双池实时监控）
-        let leftGauge = NSBezierPath()
-        leftGauge.appendArc(withCenter: NSPoint(x: s * 0.5, y: s * 0.42), radius: s * 0.33,
-                            startAngle: 215, endAngle: 264, clockwise: false)
-        leftGauge.lineWidth = s * 0.036
-        leftGauge.lineCapStyle = .round
-        NSColor(calibratedRed: 0.96, green: 0.42, blue: 0.54, alpha: 0.92).setStroke()
-        leftGauge.stroke()
-
-        let rightGauge = NSBezierPath()
-        rightGauge.appendArc(withCenter: NSPoint(x: s * 0.5, y: s * 0.42), radius: s * 0.33,
-                             startAngle: 276, endAngle: 325, clockwise: false)
-        rightGauge.lineWidth = s * 0.036
-        rightGauge.lineCapStyle = .round
-        NSColor(calibratedRed: 0.16, green: 0.85, blue: 0.66, alpha: 0.92).setStroke()
-        rightGauge.stroke()
+        // 底部三段计量弧（象征 Grok · Gemini · GPT 三端实时监控）
+        let arcSpecs: [(CGFloat, CGFloat, NSColor)] = [
+            (214, 246, NSColor(calibratedRed: 0.96, green: 0.42, blue: 0.56, alpha: 0.94)),
+            (254, 286, NSColor(calibratedRed: 0.14, green: 0.85, blue: 0.72, alpha: 0.94)),
+            (294, 326, NSColor(calibratedRed: 0.99, green: 0.76, blue: 0.28, alpha: 0.94)),
+        ]
+        for (startDeg, endDeg, color) in arcSpecs {
+            let gauge = NSBezierPath()
+            gauge.appendArc(withCenter: NSPoint(x: s * 0.5, y: s * 0.46), radius: s * 0.365,
+                            startAngle: startDeg, endAngle: endDeg, clockwise: false)
+            gauge.lineWidth = s * 0.034
+            gauge.lineCapStyle = .round
+            color.setStroke()
+            gauge.stroke()
+        }
 
         return img
     }
