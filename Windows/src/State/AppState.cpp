@@ -4,17 +4,27 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <thread>
 
 namespace gg {
 
+namespace {
+/// Non-reversible lightweight fingerprint for detecting account/token switches without retaining raw secrets.
+std::string accountFingerprint(const std::string& a, const std::string& b = {}) {
+    size_t h1 = std::hash<std::string>{}(a);
+    size_t h2 = std::hash<std::string>{}(b);
+    return std::to_string(h1) + ":" + std::to_string(a.size()) + ":" + std::to_string(h2);
+}
+} // namespace
+
 std::string UiSnapshot::headerSubtitle() const {
-    std::string left = "Cursor";
+    std::string left = "Grok";
     if (cursor) {
         if (cursor->planName && !cursor->planName->empty()) {
-            left = "Cursor " + *cursor->planName;
+            left = "Grok " + *cursor->planName;
         } else if (cursor->membership && !cursor->membership->empty()) {
-            left = "Cursor " + Formatting::capitalize(*cursor->membership);
+            left = "Grok " + Formatting::capitalize(*cursor->membership);
         }
     }
     std::string out = left + " · Antigravity 2.0";
@@ -33,9 +43,9 @@ std::string UiSnapshot::compactStatusSummary() const {
 
     switch (settings.displayMode) {
         case HudDisplayMode::CursorOnly:
-            return cText ? ("C " + *cText) : "Cursor --";
+            return cText ? ("Grok " + *cText) : "Grok --";
         case HudDisplayMode::AntigravityOnly:
-            return aText ? ("A " + *aText) : "AG --";
+            return aText ? ("Gemini " + *aText) : "Gemini --";
         case HudDisplayMode::GptOnly:
             return gText ? ("GPT " + *gText) : "GPT --";
         case HudDisplayMode::TokensOnly:
@@ -46,9 +56,9 @@ std::string UiSnapshot::compactStatusSummary() const {
         case HudDisplayMode::Both:
         default: {
             std::string out;
-            if (cText) out += "C " + *cText;
-            if (aText) { if (!out.empty()) out += " · "; out += "A " + *aText; }
-            if (gText) { if (!out.empty()) out += " · "; out += "G " + *gText; }
+            if (cText) out += "Grok " + *cText;
+            if (aText) { if (!out.empty()) out += " · "; out += "Gemini " + *aText; }
+            if (gText) { if (!out.empty()) out += " · "; out += "GPT " + *gText; }
             return out.empty() ? "GGUsage" : out;
         }
     }
@@ -58,12 +68,12 @@ std::wstring UiSnapshot::trayTooltip() const {
     std::string tip = "GGUsage";
     if (cursor) {
         if (auto c = cursor->compactPercentTitle()) {
-            tip += "\nCursor: " + *c;
+            tip += "\nGrok: " + *c;
         }
     }
     if (agQuota) {
         if (auto a = agQuota->compactPercentTitle()) {
-            tip += "\nAG (5h/周): " + *a;
+            tip += "\nGemini (5h/周): " + *a;
         }
     }
     if (codex) {
@@ -89,11 +99,10 @@ int UiSnapshot::trayBadgeStatus() const {
     double maxPct = 0.0;
     if (cursor) {
         maxPct = std::max(maxPct, cursor->autoPercent().value_or(0.0));
-        maxPct = std::max(maxPct, cursor->apiPercent().value_or(0.0));
     }
     if (agQuota) {
-        maxPct = std::max(maxPct, agQuota->highestFiveHourUsed().value_or(0.0));
-        maxPct = std::max(maxPct, agQuota->highestWeeklyUsed().value_or(0.0));
+        maxPct = std::max(maxPct, agQuota->geminiFiveHourUsed().value_or(0.0));
+        maxPct = std::max(maxPct, agQuota->geminiWeeklyUsed().value_or(0.0));
     }
     if (codex) {
         maxPct = std::max(maxPct, codex->highestUsedPercent().value_or(0.0));
@@ -314,6 +323,12 @@ void AppState::runCodexFetch() {
         resolvedCodexAuthPath_ = codexProvider_.resolvedAuthPath(customCodex);
     }
 
+    // Detect account switch or logout via non-reversible fingerprint
+    std::string nextFp;
+    if (auto localAuth = codexProvider_.readLocalAuth(customCodex)) {
+        nextFp = accountFingerprint(localAuth->accountId, localAuth->email.value_or(""));
+    }
+
     // Fast read-only Codex SQLite thread token scan (~2ms)
     auto localHist = codexProvider_.scanLocalHistory(customCodex);
     {
@@ -325,9 +340,19 @@ void AppState::runCodexFetch() {
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
     if (!res.ok()) {
         Diagnostics::log("Codex GPT fetch failed: " + res.error + " (" + std::to_string(elapsed) + "s)");
+        bool authError = (nextFp.empty() ||
+                          res.error.find("HTTP 401") != std::string::npos ||
+                          res.error.find("HTTP 403") != std::string::npos);
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!codex_) codexPhase_ = LoadPhase::Failed(res.error);
+            bool accountChanged = (!lastCodexAccountFp_.empty() && nextFp != lastCodexAccountFp_);
+            if (authError || accountChanged) {
+                codex_.reset();
+                lastCodexAccountFp_ = nextFp;
+                codexPhase_ = LoadPhase::Failed(res.error);
+            } else if (!codex_) {
+                codexPhase_ = LoadPhase::Failed(res.error);
+            }
         }
         postNotify(WM_APP_STATE_UPDATED);
         return;
@@ -335,6 +360,7 @@ void AppState::runCodexFetch() {
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        lastCodexAccountFp_ = nextFp;
         codex_ = std::move(*res.value);
         codexPhase_ = LoadPhase::Loaded();
         lastUpdatedUnix_ = Formatting::nowUnixSec();
@@ -353,25 +379,34 @@ void AppState::runCursorFetch(bool waitSecondary) {
     }
 
     if (!resolved.token || resolved.token->empty()) {
-        Diagnostics::log("Cursor fetch: no accessToken found");
+        Diagnostics::log("Grok/Cursor fetch: no accessToken found");
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!cursor_) {
-                cursorPhase_ = LoadPhase::Failed("未找到 Cursor accessToken：可在设置中粘贴 token，或先登录 Cursor 桌面端。");
-            }
+            cursor_.reset();
+            lastCursorAccountFp_.clear();
+            cursorPhase_ = LoadPhase::Failed("未找到 Grok accessToken：可在设置中粘贴 token，或先登录本地客户端。");
         }
         postNotify(WM_APP_STATE_UPDATED);
         return;
     }
 
+    std::string curFp = accountFingerprint(*resolved.token, resolved.email.value_or(""));
     auto res = cursorProvider_.api().fetchPeriodUsage(*resolved.token, 25000);
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
     if (!res.ok()) {
-        Diagnostics::log("Cursor fetch failed: " + res.error + " (" + std::to_string(elapsed) + "s)");
+        Diagnostics::log("Grok/Cursor fetch failed: " + res.error + " (" + std::to_string(elapsed) + "s)");
+        bool authError = (res.error.find("401") != std::string::npos ||
+                          res.error.find("403") != std::string::npos ||
+                          res.error.find("失效") != std::string::npos);
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!cursor_) {
-                cursorPhase_ = LoadPhase::Failed("Cursor 请求失败：" + res.error);
+            bool accountChanged = (!lastCursorAccountFp_.empty() && curFp != lastCursorAccountFp_);
+            if (authError || accountChanged) {
+                cursor_.reset();
+                lastCursorAccountFp_ = curFp;
+                cursorPhase_ = LoadPhase::Failed("Grok 请求失败：" + res.error);
+            } else if (!cursor_) {
+                cursorPhase_ = LoadPhase::Failed("Grok 请求失败：" + res.error);
             }
         }
         postNotify(WM_APP_STATE_UPDATED);
@@ -381,23 +416,27 @@ void AppState::runCursorFetch(bool waitSecondary) {
     PeriodUsage usage = std::move(*res.value);
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        bool sameAccount = (!lastCursorAccountFp_.empty() && curFp == lastCursorAccountFp_);
+        lastCursorAccountFp_ = curFp;
+
         CursorSnapshot snap;
         snap.usage = usage;
-        snap.planName = cursor_ ? cursor_->planName : std::nullopt;
-        snap.email = resolved.email ? resolved.email : (cursor_ ? cursor_->email : std::nullopt);
-        snap.membership = resolved.membership ? resolved.membership : (cursor_ ? cursor_->membership : std::nullopt);
+        // Only carry over secondary fields while refreshing the SAME account; never inherit across account switch!
+        snap.planName = (sameAccount && cursor_) ? cursor_->planName : std::nullopt;
+        snap.email = resolved.email ? resolved.email : ((sameAccount && cursor_) ? cursor_->email : std::nullopt);
+        snap.membership = resolved.membership ? resolved.membership : ((sameAccount && cursor_) ? cursor_->membership : std::nullopt);
         snap.tokenSource = resolved.source;
-        snap.breakdown = cursor_ ? cursor_->breakdown : std::nullopt;
+        snap.breakdown = (sameAccount && cursor_) ? cursor_->breakdown : std::nullopt;
         snap.fetchedAtUnix = Formatting::nowUnixSec();
         cursor_ = std::move(snap);
         cursorPhase_ = LoadPhase::Loaded();
         lastUpdatedUnix_ = Formatting::nowUnixSec();
     }
-    Diagnostics::log("Cursor fetch primary OK (" + std::to_string(elapsed) + "s)");
+    Diagnostics::log("Grok/Cursor fetch primary OK (" + std::to_string(elapsed) + "s)");
     postNotify(WM_APP_STATE_UPDATED);
 
     std::string tokenCopy = *resolved.token;
-    auto loadSecondary = [this, tokenCopy, usage]() {
+    auto loadSecondary = [this, tokenCopy, usage, curFp]() {
         if (shuttingDown_.load()) return;
         std::optional<PlanInfo> plan;
         std::optional<AggregatedUsageEventsResponse> agg;
@@ -410,16 +449,15 @@ void AppState::runCursorFetch(bool waitSecondary) {
         bool changed = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (cursor_) {
+            if (cursor_ && lastCursorAccountFp_ == curFp) {
                 if (plan && plan->planName && !plan->planName->empty()) {
                     cursor_->planName = plan->planName;
                     changed = true;
                 }
                 if (agg) {
-                    if (auto bd = CursorProvider::computeBreakdown(usage, *agg)) {
-                        cursor_->breakdown = std::move(bd);
-                        changed = true;
-                    }
+                    // Always overwrite (including clearing to nullopt if new cycle/account has 0 events)
+                    cursor_->breakdown = CursorProvider::computeBreakdown(usage, *agg);
+                    changed = true;
                 }
             }
         }
@@ -458,9 +496,15 @@ void AppState::runAntigravityFetch(bool waitCredits) {
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
     if (!quotaRes.ok()) {
         Diagnostics::log("Antigravity quota failed: " + quotaRes.error + " (" + std::to_string(elapsed) + "s)");
+        bool authError = (quotaRes.error.find("未登录") != std::string::npos ||
+                          quotaRes.error.find("已过期") != std::string::npos);
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!agQuota_) {
+            if (authError) {
+                agQuota_.reset();
+                agCredits_.reset();
+                agPhase_ = LoadPhase::Failed(quotaRes.error);
+            } else if (!agQuota_) {
                 agPhase_ = LoadPhase::Failed(quotaRes.error);
             }
         }
@@ -482,14 +526,13 @@ void AppState::runAntigravityFetch(bool waitCredits) {
 
     auto loadCredits = [this, customAgy]() {
         if (shuttingDown_.load()) return;
-        if (auto credits = antigravityProvider_.fetchCredits(customAgy)) {
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                agCredits_ = credits;
-                if (agQuota_) agQuota_->credits = credits;
-            }
-            postNotify(WM_APP_STATE_UPDATED);
+        auto credits = antigravityProvider_.fetchCredits(customAgy);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            agCredits_ = credits;
+            if (agQuota_) agQuota_->credits = credits;
         }
+        postNotify(WM_APP_STATE_UPDATED);
     };
 
     if (waitCredits) {
@@ -521,7 +564,7 @@ std::string AppState::clearManualCursorToken() {
     bool a = store_.clearCursorTokenFromCredMan();
     bool b = store_.clearCursorTokenFromDpapiFile();
     refreshCursorAsync();
-    return (a || b) ? "已清除手动 Token，将回退到 Cursor 本地自动读取 ✓" : "当前没有手动保存的 Token";
+    return (a || b) ? "已清除手动 Token，将回退到本地自动读取 ✓" : "当前没有手动保存的 Token";
 }
 
 std::string AppState::saveCustomAgyPath(const std::string& path) {

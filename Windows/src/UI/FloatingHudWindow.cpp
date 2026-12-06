@@ -805,7 +805,7 @@ D2D1_SIZE_F FloatingHudWindow::measureDesiredDipSize(const UiSnapshot& snap, boo
             case HudDisplayMode::GptOnly: w = 276.0f; break;
             case HudDisplayMode::TokensOnly: w = 236.0f; break;
         }
-        return D2D1::SizeF(w + margin * 2.0f, 48.0f + margin * 2.0f);
+        return D2D1::SizeF(w + margin * 2.0f, 54.0f + margin * 2.0f);
     }
 
     float h = 15.0f; // top padding
@@ -845,6 +845,8 @@ void FloatingHudWindow::renderScene(
 
         float x = cardRect.left + 11.0f;
         float cy = (cardRect.top + cardRect.bottom) * 0.5f;
+        // Shift text baseline slightly upward so bottom progress bars have generous breathing room above the lower rim
+        float ty = cy - 2.0f;
 
         // Animated GG icon
         BrandIcon::drawGGIcon(
@@ -867,7 +869,7 @@ void FloatingHudWindow::renderScene(
         auto drawSep = [&](float sx) {
             ComPtr<ID2D1SolidColorBrush> sb;
             if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(1, 1, 1, 0.12f), &sb))) {
-                rt->DrawLine(D2D1::Point2F(sx, cy - 11.0f), D2D1::Point2F(sx, cy + 11.0f), sb.Get(), 1.0f);
+                rt->DrawLine(D2D1::Point2F(sx, cy - 12.0f), D2D1::Point2F(sx, cy + 12.0f), sb.Get(), 1.0f);
             }
         };
 
@@ -876,21 +878,21 @@ void FloatingHudWindow::renderScene(
             // Dot
             ComPtr<ID2D1SolidColorBrush> db;
             if (SUCCEEDED(rt->CreateSolidColorBrush(accent, &db))) {
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx + 3.5f, cy - 6.0f), 2.8f, 2.8f), db.Get());
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx + 3.5f, ty - 7.5f), 2.8f, 2.8f), db.Get());
             }
             TextStyle lSt;
             lSt.size = 9.8f;
             lSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
-            drawText(rt, dw, label, D2D1::RectF(sx + 9.0f, cy - 14.0f, sx + segW, cy - 1.0f), theme::kTextSecondary, lSt);
+            drawText(rt, dw, label, D2D1::RectF(sx + 9.0f, ty - 15.0f, sx + segW, ty - 2.0f), theme::kTextSecondary, lSt);
 
             TextStyle vSt;
             vSt.size = 12.0f;
             vSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
             vSt.tabularDigits = true;
-            drawText(rt, dw, value, D2D1::RectF(sx + 1.0f, cy - 1.0f, sx + segW, cy + 13.5f), theme::kTextPrimary, vSt);
+            drawText(rt, dw, value, D2D1::RectF(sx + 1.0f, ty - 1.5f, sx + segW, ty + 13.0f), theme::kTextPrimary, vSt);
 
             if (showBar) {
-                D2D1_RECT_F barR = D2D1::RectF(sx + 1.0f, cardRect.bottom - 5.2f, sx + segW - 2.0f, cardRect.bottom - 2.6f);
+                D2D1_RECT_F barR = D2D1::RectF(sx + 1.0f, cardRect.bottom - 10.6f, sx + segW - 2.0f, cardRect.bottom - 8.0f);
                 drawLiquidMeterBar(rt, barR, pct, theme::meterTint(pct, accent), opt.sheenPhase);
             }
         };
@@ -901,24 +903,29 @@ void FloatingHudWindow::renderScene(
                      (snap.settings.displayMode == HudDisplayMode::Both && shouldShowCodexInOverview(snap));
 
         if (showC) {
+            // Collapsed floating pill: strictly first-party Grok pool only (never third-party Other Models)
             std::string cVal = snap.cursor
-                                   ? (Formatting::percent0(opt.animCursorAuto) + "/" + Formatting::percent0(opt.animCursorApi))
+                                   ? Formatting::percent0(opt.animCursorAuto)
                                    : (snap.cursorPhase.isLoading() ? "…" : "--");
-            double cMax = std::max(opt.animCursorAuto, opt.animCursorApi);
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 62.0f : 68.0f) : 82.0f;
-            drawSegment(x, segW, "Cursor", cVal, cMax, theme::kCursorBlue, snap.cursor.has_value());
+            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 54.0f : 62.0f) : 78.0f;
+            drawSegment(x, segW, "Grok", cVal, opt.animCursorAuto, theme::kCursorBlue, snap.cursor.has_value());
             x += segW + 5.0f;
             drawSep(x);
             x += 7.0f;
         }
 
         if (showA) {
-            std::string aVal = snap.agQuota
-                                   ? (Formatting::percent0(opt.animAg5h) + "/" + Formatting::percent0(opt.animAgWeekly))
-                                   : (snap.antigravityPhase.isLoading() ? "…" : "--");
+            // Collapsed floating pill: strictly first-party Gemini 5h/weekly only (never Claude/Opus)
+            bool hasGemini = snap.agQuota && (snap.agQuota->geminiFiveHourUsed() || snap.agQuota->geminiWeeklyUsed());
+            std::string aVal;
+            if (hasGemini) {
+                aVal = Formatting::percent0(opt.animAg5h) + "/" + Formatting::percent0(opt.animAgWeekly);
+            } else {
+                aVal = snap.antigravityPhase.isLoading() ? "…" : "--";
+            }
             double aMax = std::max(opt.animAg5h, opt.animAgWeekly);
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 68.0f : 72.0f) : 86.0f;
-            drawSegment(x, segW, "AG 5h/周", aVal, aMax, theme::kGeminiEmerald, snap.agQuota.has_value());
+            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 76.0f : 78.0f) : 88.0f;
+            drawSegment(x, segW, "Gemini 5h/周", aVal, aMax, theme::kGeminiEmerald, hasGemini);
             x += segW + 5.0f;
             drawSep(x);
             x += 7.0f;
@@ -965,7 +972,7 @@ void FloatingHudWindow::renderScene(
             D2D1_COLOR_F dotC = gptTokMode ? theme::kGptMint : theme::rgba(0.16f, 0.88f, 0.70f, 1.0f);
             ComPtr<ID2D1SolidColorBrush> liveB;
             if (SUCCEEDED(rt->CreateSolidColorBrush(theme::rgba(dotC.r, dotC.g, dotC.b, liveDotAlpha), &liveB))) {
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 3.5f, cy - 6.5f), 2.8f, 2.8f), liveB.Get());
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 3.5f, ty - 7.5f), 2.8f, 2.8f), liveB.Get());
             }
             TextStyle lSt;
             lSt.size = 9.8f;
@@ -973,14 +980,14 @@ void FloatingHudWindow::renderScene(
             std::string tokLabel = gptTokMode
                                        ? (snap.settings.clickThrough ? "GPT 今日 🔒" : "GPT 今日")
                                        : (snap.settings.clickThrough ? "今日 Token 🔒" : "今日 Token");
-            drawText(rt, dw, tokLabel, D2D1::RectF(x + 9.0f, cy - 14.5f, x + textAreaW + 4.0f, cy - 1.5f),
+            drawText(rt, dw, tokLabel, D2D1::RectF(x + 9.0f, ty - 15.0f, x + textAreaW + 4.0f, ty - 2.0f),
                      theme::rgba(theme::kTextSecondary.r, theme::kTextSecondary.g, theme::kTextSecondary.b, theme::kTextSecondary.a * labelFade), lSt);
         }
 
         if (showDelta) {
             std::string deltaStr = Formatting::tokensDelta(opt.activeDeltaTokens);
             float badgeW = std::min(textAreaW - 2.0f, 56.0f);
-            D2D1_RECT_F badgeR = D2D1::RectF(x, cy - 14.5f, x + badgeW, cy - 1.0f);
+            D2D1_RECT_F badgeR = D2D1::RectF(x, ty - 15.0f, x + badgeW, ty - 1.5f);
             fillRounded(rt, badgeR, 6.5f, theme::rgba(0.12f, 0.84f, 0.64f, 0.92f * opt.deltaToastAlpha));
             TextStyle dSt;
             dSt.size = 9.4f;
@@ -995,7 +1002,7 @@ void FloatingHudWindow::renderScene(
         vSt.weight = DWRITE_FONT_WEIGHT_BOLD;
         vSt.tabularDigits = true;
         D2D1_COLOR_F tokColor = (todayTok > 0) ? theme::kGeminiEmerald : theme::kTextSecondary;
-        drawText(rt, dw, tokStr, D2D1::RectF(x + 1.0f, cy - 0.5f, x + textAreaW, cy + 14.5f), tokColor, vSt);
+        drawText(rt, dw, tokStr, D2D1::RectF(x + 1.0f, ty - 1.0f, x + textAreaW, ty + 14.0f), tokColor, vSt);
 
         if (hasSpark) {
             const auto& full12 = snap.agHistory->hourly12(snap.settings.includeCliTokens);
@@ -1085,7 +1092,7 @@ void FloatingHudWindow::renderScene(
     fillRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.135f));
     strokeRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.16f), 0.75f);
 
-    const char* tabNames[4] = {"总览", "Cursor", "Antigravity", "GPT"};
+    const char* tabNames[4] = {"总览", "Grok", "Antigravity", "GPT"};
     const HitZone::Kind tabKinds[4] = {
         HitZone::Kind::TabOverview, HitZone::Kind::TabCursor,
         HitZone::Kind::TabAntigravity, HitZone::Kind::TabGpt};
@@ -1128,7 +1135,7 @@ void FloatingHudWindow::renderScene(
         TextStyle hdrSt;
         hdrSt.size = 13.0f;
         hdrSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
-        drawText(rt, dw, "Cursor · Grok", D2D1::RectF(ix + 25.0f, iy, ix + 145.0f, iy + 20.0f), theme::kTextPrimary, hdrSt);
+        drawText(rt, dw, "Grok", D2D1::RectF(ix + 25.0f, iy, ix + 145.0f, iy + 20.0f), theme::kTextPrimary, hdrSt);
 
         if (snap.cursor) {
             TextStyle sSt;
@@ -1142,12 +1149,12 @@ void FloatingHudWindow::renderScene(
             TextStyle st;
             st.size = 11.5f;
             st.align = DWRITE_TEXT_ALIGNMENT_CENTER;
-            drawText(rt, dw, "正在拉取 Cursor 用量…", D2D1::RectF(ix, iy + 6.0f, ix + iw, iy + 28.0f), theme::kTextSecondary, st);
+            drawText(rt, dw, "正在拉取 Grok 用量…", D2D1::RectF(ix, iy + 6.0f, ix + iw, iy + 28.0f), theme::kTextSecondary, st);
         } else if (snap.cursorPhase.isFailed() && !snap.cursor) {
             TextStyle warnSt;
             warnSt.size = 11.5f;
             warnSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
-            drawText(rt, dw, "⚠ Cursor 加载失败", D2D1::RectF(ix, iy, ix + iw, iy + 16.0f), theme::kWarnAmber, warnSt);
+            drawText(rt, dw, "⚠ Grok 加载失败", D2D1::RectF(ix, iy, ix + iw, iy + 16.0f), theme::kWarnAmber, warnSt);
             TextStyle msgSt;
             msgSt.size = 10.5f;
             msgSt.singleLine = false;
@@ -1167,7 +1174,7 @@ void FloatingHudWindow::renderScene(
             std::optional<double> cCents = c.breakdown ? std::optional<double>(c.breakdown->cursorCents) : std::nullopt;
             std::optional<double> oCents = c.breakdown ? std::optional<double>(c.breakdown->otherCents) : std::nullopt;
 
-            drawMeterRow(rt, dw, ix, iy, iw, "Cursor Models",
+            drawMeterRow(rt, dw, ix, iy, iw, "Grok Models",
                          poolDetailText(cCents, c.autoPercent() ? std::optional<double>(opt.animCursorAuto) : std::nullopt),
                          opt.animCursorAuto, theme::kCursorBlue, opt.sheenPhase);
             iy += 28.0f + 9.0f;
@@ -1234,7 +1241,7 @@ void FloatingHudWindow::renderScene(
             }
         } else {
             TextStyle st; st.size = 11.5f;
-            drawText(rt, dw, "暂无 Cursor 数据，点击刷新", D2D1::RectF(ix, iy, ix + iw, iy + 20.0f), theme::kTextSecondary, st);
+            drawText(rt, dw, "暂无 Grok 数据，点击刷新", D2D1::RectF(ix, iy, ix + iw, iy + 20.0f), theme::kTextSecondary, st);
         }
         return ch;
     };
@@ -1330,10 +1337,11 @@ void FloatingHudWindow::renderScene(
                                                 ? windowShortLabel(b.windowKind)
                                                 : (shortGroupPrefix(g.displayTitle) + " · " + windowShortLabel(b.windowKind));
                         double pct = b.usageKnown() ? b.usedPercent() : 0.0;
-                        // Use smoothly rolled values for primary Gemini group
-                        if (!isPartner && b.windowKind == AntigravityWindowKind::FiveHour && opt.animAg5h > 0.01) {
+                        // Use smoothly rolled values strictly for the primary first-party Gemini group
+                        const bool isPrimaryGemini = (snap.agQuota->primaryGeminiGroup() == &g);
+                        if (isPrimaryGemini && b.windowKind == AntigravityWindowKind::FiveHour) {
                             pct = opt.animAg5h;
-                        } else if (!isPartner && b.windowKind == AntigravityWindowKind::Weekly && opt.animAgWeekly > 0.01) {
+                        } else if (isPrimaryGemini && b.windowKind == AntigravityWindowKind::Weekly) {
                             pct = opt.animAgWeekly;
                         }
                         drawMeterRow(rt, dw, ix, iy, iw, title, bucketDetailText(b), pct, accent, opt.sheenPhase);
@@ -2097,14 +2105,23 @@ void FloatingHudWindow::syncTargetsFromSnapshot(bool instant) {
     if (snap_.cursor) {
         rollCursorAuto_.setTarget(snap_.cursor->autoPercent().value_or(0.0), eco);
         rollCursorApi_.setTarget(snap_.cursor->apiPercent().value_or(0.0), eco);
+    } else {
+        rollCursorAuto_.setTarget(0.0, eco);
+        rollCursorApi_.setTarget(0.0, eco);
     }
     if (snap_.agQuota) {
-        rollAg5h_.setTarget(snap_.agQuota->highestFiveHourUsed().value_or(0.0), eco);
-        rollAgWeekly_.setTarget(snap_.agQuota->highestWeeklyUsed().value_or(0.0), eco);
+        rollAg5h_.setTarget(snap_.agQuota->geminiFiveHourUsed().value_or(0.0), eco);
+        rollAgWeekly_.setTarget(snap_.agQuota->geminiWeeklyUsed().value_or(0.0), eco);
+    } else {
+        rollAg5h_.setTarget(0.0, eco);
+        rollAgWeekly_.setTarget(0.0, eco);
     }
     if (snap_.codex) {
-        if (snap_.codex->primaryWindow) rollGptUsed_.setTarget(snap_.codex->primaryWindow->usedPercent, eco);
-        if (snap_.codex->secondaryWindow) rollGptSecondaryUsed_.setTarget(snap_.codex->secondaryWindow->usedPercent, eco);
+        rollGptUsed_.setTarget(snap_.codex->primaryWindow ? snap_.codex->primaryWindow->usedPercent : 0.0, eco);
+        rollGptSecondaryUsed_.setTarget(snap_.codex->secondaryWindow ? snap_.codex->secondaryWindow->usedPercent : 0.0, eco);
+    } else {
+        rollGptUsed_.setTarget(0.0, eco);
+        rollGptSecondaryUsed_.setTarget(0.0, eco);
     }
     if (snap_.codexHistory) {
         rollGptTodayTokens_.setTarget(static_cast<double>(snap_.codexHistory->todayTokens), eco);

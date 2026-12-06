@@ -7,10 +7,10 @@
 namespace gg {
 
 std::optional<std::string> CursorSnapshot::compactPercentTitle() const {
+    // Collapsed floating pill / tray summary: strictly first-party Grok pool only.
     auto a = autoPercent();
-    auto b = apiPercent();
-    if (!a || !b) return std::nullopt;
-    return Formatting::percent0(*a) + "/" + Formatting::percent0(*b);
+    if (!a) return std::nullopt;
+    return Formatting::percent0(*a);
 }
 
 std::string CursorSnapshot::subtitle() const {

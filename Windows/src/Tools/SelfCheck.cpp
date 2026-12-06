@@ -73,11 +73,11 @@ int SelfCheck::run() {
     AntigravityProvider agProvider(store);
     CodexProvider codexProvider(store);
 
-    lines.push_back("=== GGUsage Windows Self-Check (Cursor · Antigravity 2.0 · GPT/Codex) ===");
+    lines.push_back("=== GGUsage Windows Self-Check (Grok · Antigravity 2.0 · GPT/Codex) ===");
 
-    // 1) Cursor (Grok)
+    // 1) Grok
     lines.push_back("");
-    lines.push_back("[Cursor · Grok]");
+    lines.push_back("[Grok]");
     auto resolved = cursorProvider.auth().resolveToken();
     bool cursorOk = false;
     switch (resolved.source) {
@@ -104,7 +104,7 @@ int SelfCheck::run() {
             lines.push_back("  [ok] GetCurrentPeriodUsage HTTP 200");
             if (usage.planUsage) {
                 char buf[128];
-                std::snprintf(buf, sizeof(buf), "  [ok] Cursor Models (autoPercentUsed): %.2f%%",
+                std::snprintf(buf, sizeof(buf), "  [ok] Grok Models (autoPercentUsed): %.2f%%",
                               usage.planUsage->autoPercentUsed.value_or(-1.0));
                 lines.push_back(buf);
                 std::snprintf(buf, sizeof(buf), "  [ok] Other Models (apiPercentUsed): %.2f%%",
@@ -192,7 +192,7 @@ int SelfCheck::run() {
                 lines.push_back("       - " + g.displayTitle + ": " + summary);
             }
             if (auto compact = quota.compactPercentTitle()) {
-                lines.push_back("  [ok] Antigravity 胶囊摘要: A " + *compact);
+                lines.push_back("  [ok] Gemini 原厂胶囊摘要: Gemini " + *compact);
             }
             if (auto credits = agProvider.fetchCredits()) {
                 lines.push_back("  [ok] agy /credits: remaining_credits = " + Formatting::credits(credits->remainingCredits));

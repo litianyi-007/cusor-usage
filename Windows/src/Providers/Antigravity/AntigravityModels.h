@@ -162,6 +162,44 @@ struct AntigravityQuotaSnapshot {
     std::optional<std::string> cliVersion;
     int64_t fetchedAtUnix = 0;
 
+    /// Strictly locates the first-party Gemini group (never Claude / GPT / third-party pools).
+    const AntigravityQuotaGroup* primaryGeminiGroup() const {
+        for (const auto& g : groups) {
+            if (g.displayTitle == "Gemini Models") return &g;
+        }
+        for (const auto& g : groups) {
+            std::string lower = Formatting::toLower(g.displayTitle);
+            if (lower.find("gemini") != std::string::npos &&
+                lower.find("claude") == std::string::npos &&
+                lower.find("gpt") == std::string::npos) {
+                return &g;
+            }
+        }
+        return nullptr;
+    }
+
+    std::optional<double> geminiFiveHourUsed() const {
+        const auto* g = primaryGeminiGroup();
+        if (!g) return std::nullopt;
+        for (const auto& b : g->buckets) {
+            if (b.usageKnown() && b.windowKind == AntigravityWindowKind::FiveHour) {
+                return b.usedPercent();
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<double> geminiWeeklyUsed() const {
+        const auto* g = primaryGeminiGroup();
+        if (!g) return std::nullopt;
+        for (const auto& b : g->buckets) {
+            if (b.usageKnown() && b.windowKind == AntigravityWindowKind::Weekly) {
+                return b.usedPercent();
+            }
+        }
+        return std::nullopt;
+    }
+
     std::optional<double> highestFiveHourUsed() const {
         std::optional<double> best;
         for (const auto& g : groups) {
@@ -186,9 +224,10 @@ struct AntigravityQuotaSnapshot {
         return best;
     }
 
+    /// Collapsed floating pill / tray summary: strictly first-party Gemini 5h/weekly only.
     std::optional<std::string> compactPercentTitle() const {
-        auto h = highestFiveHourUsed();
-        auto w = highestWeeklyUsed();
+        auto h = geminiFiveHourUsed();
+        auto w = geminiWeeklyUsed();
         if (h && w) return Formatting::percent0(*h) + "/" + Formatting::percent0(*w);
         if (h) return Formatting::percent0(*h);
         if (w) return Formatting::percent0(*w);

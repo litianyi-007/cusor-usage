@@ -12,7 +12,7 @@ namespace gg {
 std::string cursorTokenSourceText(CursorTokenSource src) {
     switch (src) {
         case CursorTokenSource::Manual: return "手动保存";
-        case CursorTokenSource::Auto: return "Cursor 本地自动读取";
+        case CursorTokenSource::Auto: return "本地自动读取";
         case CursorTokenSource::None: return "未配置";
     }
     return "未配置";

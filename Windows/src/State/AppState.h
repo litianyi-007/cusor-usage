@@ -117,6 +117,10 @@ private:
     std::optional<CodexLocalHistorySnapshot> codexHistory_;
     std::optional<std::string> resolvedCodexAuthPath_;
 
+    // Non-reversible account fingerprints to invalidate stale secondary fields on account switch
+    std::string lastCursorAccountFp_;
+    std::string lastCodexAccountFp_;
+
     int64_t lastUpdatedUnix_ = 0;
     std::optional<uint64_t> prevTodayTokens_;
     int64_t lastTokenDelta_ = 0;

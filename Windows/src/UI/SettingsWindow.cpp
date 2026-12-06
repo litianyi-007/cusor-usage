@@ -222,7 +222,7 @@ void SettingsWindow::renderScene(
              theme::kTextPrimary, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     cy += 24.0f;
 
-    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Cursor", "AG", "GPT", "Token"},
+    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Grok", "AG", "GPT", "Token"},
                        static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode) + 9.0f;
 
     cy = drawSegmented(cy, "窗口玻璃材质", {"液态亚克力", "云母玻璃", "纯透磨砂"},
@@ -294,7 +294,7 @@ void SettingsWindow::renderScene(
 
     float c2y = card2.top + 10.0f;
     BrandIcon::drawCursorBadge(rt, d2dFactory, D2D1::RectF(x0 + 12.0f, c2y + 1.0f, x0 + 28.0f, c2y + 17.0f));
-    drawText(rt, dw, "Cursor Token（" + snap.cursorTokenSource + "）",
+    drawText(rt, dw, "Grok Token（" + snap.cursorTokenSource + "）",
              D2D1::RectF(x0 + 34.0f, c2y, x1 - 12.0f, c2y + 18.0f),
              theme::kTextPrimary, 12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     c2y += 23.0f;
@@ -304,7 +304,7 @@ void SettingsWindow::renderScene(
     strokeRR(rt, cEditR, 7.0f, theme::rgba(1, 1, 1, 0.16f), 0.85f);
     if (outCursorEditRect) *outCursorEditRect = D2D1::RectF(cEditR.left + 6.0f, cEditR.top + 4.0f, cEditR.right - 6.0f, cEditR.bottom - 4.0f);
     if (screenshotPlaceholders) {
-        drawText(rt, dw, "粘贴 Cursor accessToken（可选，默认自动读取）",
+        drawText(rt, dw, "粘贴 Grok accessToken（可选，默认自动读取）",
                  D2D1::RectF(cEditR.left + 8.0f, cEditR.top, cEditR.right - 8.0f, cEditR.bottom),
                  theme::kTextMuted, 11.0f);
     }
@@ -529,7 +529,7 @@ void SettingsWindow::showOrFocus(HINSTANCE hInst) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD,
         0, 0, 100, 20, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdCursorEdit)), hInst, nullptr);
     SendMessageW(editCursor_, EM_SETCUEBANNER, TRUE,
-                 reinterpret_cast<LPARAM>(L"粘贴 Cursor accessToken（可选，默认自动读取）"));
+                 reinterpret_cast<LPARAM>(L"粘贴 Grok accessToken（可选，默认自动读取）"));
 
     editAgy_ = CreateWindowExW(
         0, L"EDIT", Formatting::toWide(state_.settings().customAgyPath).c_str(),

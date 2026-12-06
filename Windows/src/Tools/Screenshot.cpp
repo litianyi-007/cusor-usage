@@ -127,8 +127,8 @@ HudRenderOptions makeStaticOptions(const UiSnapshot& snap, bool expanded) {
         opt.animCursorApi = snap.cursor->apiPercent().value_or(0.0);
     }
     if (snap.agQuota) {
-        opt.animAg5h = snap.agQuota->highestFiveHourUsed().value_or(0.0);
-        opt.animAgWeekly = snap.agQuota->highestWeeklyUsed().value_or(0.0);
+        opt.animAg5h = snap.agQuota->geminiFiveHourUsed().value_or(0.0);
+        opt.animAgWeekly = snap.agQuota->geminiWeeklyUsed().value_or(0.0);
     }
     if (snap.codex) {
         if (snap.codex->primaryWindow) opt.animGptUsed = snap.codex->primaryWindow->usedPercent;

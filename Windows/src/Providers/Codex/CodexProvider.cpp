@@ -516,16 +516,17 @@ ApiResult<CodexSnapshot> CodexProvider::fetchUsage(const std::string& customOver
     }
 
     if (statusCode < 200 || statusCode >= 300) {
+        if (statusCode == 401 || statusCode == 403) {
+            // Never fall back to local session JSONL on auth errors (could show a previous account's stale quota)
+            result.error = "ChatGPT 登录态已过期（HTTP " + std::to_string(statusCode) + "），请在 Codex 中重新登录刷新。";
+            return result;
+        }
         if (auto fb = readLatestSessionRateLimitFallback(codexHome, auth)) {
             Diagnostics::log("Codex /wham/usage HTTP " + std::to_string(statusCode) + ", using session fallback");
             result.value = std::move(*fb);
             return result;
         }
-        if (statusCode == 401 || statusCode == 403) {
-            result.error = "ChatGPT 登录态已过期（HTTP " + std::to_string(statusCode) + "），请在 Codex 中重新登录刷新。";
-        } else {
-            result.error = "ChatGPT 配额接口返回 HTTP " + std::to_string(statusCode);
-        }
+        result.error = "ChatGPT 配额接口返回 HTTP " + std::to_string(statusCode);
         return result;
     }
 
