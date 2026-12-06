@@ -29,6 +29,7 @@ struct Formatting {
     static int64_t startOfLocalTodayUnixSec(int64_t nowSec = 0);
     static std::string msDate(const std::optional<std::string>& msStr);
     static std::optional<int> daysUntilMs(const std::optional<std::string>& msStr);
+    static std::string localDateYMD(int64_t unixSec);
     static std::string localTimeHMS(int64_t unixSec);
     static std::optional<int64_t> parseISO8601(const std::optional<std::string>& raw);
     static std::optional<std::string> countdown(std::optional<int64_t> targetUnixSec, int64_t nowSec = 0);

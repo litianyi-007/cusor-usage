@@ -228,6 +228,82 @@ void findNewestJsonlRecursive(const std::wstring& dir, int depth, std::wstring& 
     FindClose(hFind);
 }
 
+std::string urlEncodePathParam(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            char buf[4];
+            std::snprintf(buf, sizeof(buf), "%%%02X", c);
+            out += buf;
+        }
+    }
+    return out;
+}
+
+std::optional<CodexSubscriptionInfo> fetchSubscriptionInfo(HINTERNET connect, const LocalCodexAuth& auth) {
+    if (!connect || auth.accountId.empty()) return std::nullopt;
+    std::wstring path = L"/backend-api/subscriptions?account_id=" +
+                        Formatting::toWide(urlEncodePathParam(auth.accountId));
+    ScopedWinHttp req(WinHttpOpenRequest(
+        connect, L"GET", path.c_str(),
+        nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+    if (!req) return std::nullopt;
+
+    DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
+    std::wstring headers =
+        L"Authorization: Bearer " + Formatting::toWide(auth.accessToken) + L"\r\n"
+        L"Accept: application/json\r\n"
+        L"ChatGPT-Account-Id: " + Formatting::toWide(auth.accountId) + L"\r\n";
+
+    BOOL sent = WinHttpSendRequest(req, headers.c_str(), static_cast<DWORD>(headers.size()),
+                                   WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+    if (!headers.empty()) {
+        SecureZeroMemory(headers.data(), headers.size() * sizeof(wchar_t));
+    }
+    if (!sent || !WinHttpReceiveResponse(req, nullptr)) return std::nullopt;
+
+    DWORD statusCode = 0;
+    DWORD statusLen = sizeof(statusCode);
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusLen, WINHTTP_NO_HEADER_INDEX);
+    if (statusCode < 200 || statusCode >= 300) return std::nullopt;
+
+    std::string body;
+    constexpr size_t kMaxBody = 256 * 1024;
+    for (;;) {
+        DWORD avail = 0;
+        if (!WinHttpQueryDataAvailable(req, &avail) || avail == 0) break;
+        DWORD toRead = static_cast<DWORD>(std::min<size_t>(avail, 16384));
+        std::string chunk(toRead, '\0');
+        DWORD readBytes = 0;
+        if (!WinHttpReadData(req, chunk.data(), toRead, &readBytes) || readBytes == 0) break;
+        if (body.size() < kMaxBody) {
+            body.append(chunk.data(), std::min<size_t>(readBytes, kMaxBody - body.size()));
+        }
+    }
+
+    auto root = JsonValue::parse(body);
+    if (!root || !root->isObject()) return std::nullopt;
+    const auto* ent = root->get("entitlement");
+    if (!ent || !ent->isObject()) ent = &(*root);
+
+    CodexSubscriptionInfo info;
+    info.hasActiveSubscription = ent->getBool("has_active_subscription").value_or(false);
+    info.billingPeriod = ent->getString("billing_period").value_or("");
+    info.renewsAtUnix = Formatting::parseISO8601(ent->getString("renews_at"));
+    info.expiresAtUnix = Formatting::parseISO8601(ent->getString("expires_at"));
+    info.cancelsAtUnix = Formatting::parseISO8601(ent->getString("cancels_at"));
+    info.isDelinquent = ent->getBool("is_delinquent").value_or(false);
+    if (!info.hasRenewalDate()) return std::nullopt;
+    return info;
+}
+
 } // namespace
 
 std::string CodexSnapshot::planDisplayName() const {
@@ -589,6 +665,11 @@ ApiResult<CodexSnapshot> CodexProvider::fetchUsage(const std::string& customOver
             if (!mVal.isObject()) continue;
             snap.modelAvailability.push_back({mName, mVal.getBool("available").value_or(true)});
         }
+    }
+
+    // Reuse the same HTTPS connection to query live subscription renewal / expiry date
+    if (auto subInfo = fetchSubscriptionInfo(connect, *auth)) {
+        snap.subscription = std::move(*subInfo);
     }
 
     result.value = std::move(snap);

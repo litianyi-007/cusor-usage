@@ -155,6 +155,17 @@ std::optional<int> Formatting::daysUntilMs(const std::optional<std::string>& msS
     return std::max(0, static_cast<int>(std::llround(days)));
 }
 
+std::string Formatting::localDateYMD(int64_t unixSec) {
+    if (unixSec <= 946'684'800LL) return "—";
+    time_t t = static_cast<time_t>(unixSec);
+    struct tm localTm {};
+    if (localtime_s(&localTm, &t) != 0) return "—";
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d",
+                  localTm.tm_year + 1900, localTm.tm_mon + 1, localTm.tm_mday);
+    return buf;
+}
+
 std::string Formatting::localTimeHMS(int64_t unixSec) {
     time_t t = static_cast<time_t>(unixSec);
     struct tm localTm {};

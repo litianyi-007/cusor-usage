@@ -749,6 +749,9 @@ float measureCodexCardHeight(const UiSnapshot& snap, bool detailed) {
         if (detailed && !g.modelAvailability.empty()) {
             h += 22.0f;
         }
+        if (g.subscription && g.subscription->hasRenewalDate()) {
+            h += 19.0f;
+        }
         if (!detailed) {
             // Compact credits / local Codex tokens line
             h += 18.0f;
@@ -1215,13 +1218,14 @@ void FloatingHudWindow::renderScene(
                 iy += 8.0f;
             }
 
-            // Billing cycle row
+            // Billing cycle / renewal row
             std::string cycleStr = Formatting::msDate(c.usage.billingCycleStart) + " → " + Formatting::msDate(c.usage.billingCycleEnd);
             TextStyle cycSt; cycSt.size = 10.8f; cycSt.tabularDigits = true;
-            drawText(rt, dw, "◷ " + cycleStr, D2D1::RectF(ix, iy, ix + iw - 92.0f, iy + 17.0f), theme::kTextSecondary, cycSt);
+            drawText(rt, dw, "◷ " + cycleStr, D2D1::RectF(ix, iy, ix + iw - 96.0f, iy + 17.0f), theme::kTextSecondary, cycSt);
             if (auto d = Formatting::daysUntilMs(c.usage.billingCycleEnd)) {
                 TextStyle dSt; dSt.size = 10.8f; dSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING; dSt.tabularDigits = true;
-                drawText(rt, dw, std::to_string(*d) + " 天后重置", D2D1::RectF(ix + iw - 96.0f, iy, ix + iw, iy + 17.0f), theme::kTextSecondary, dSt);
+                D2D1_COLOR_F dCol = (*d <= 3) ? theme::kWarnAmber : theme::kTextSecondary;
+                drawText(rt, dw, std::to_string(*d) + " 天后续费", D2D1::RectF(ix + iw - 100.0f, iy, ix + iw, iy + 17.0f), dCol, dSt);
             }
             iy += 18.0f;
 
@@ -1569,6 +1573,18 @@ void FloatingHudWindow::renderScene(
                 TextStyle maSt; maSt.size = 10.6f;
                 drawText(rt, dw, mLine, D2D1::RectF(ix, iy, ix + iw, iy + 18.0f), theme::kTextSecondary, maSt);
                 iy += 22.0f;
+            }
+
+            if (g.subscription && g.subscription->hasRenewalDate()) {
+                bool urgent = false;
+                std::string rightCd = g.subscription->rightCountdown(&urgent);
+                TextStyle sLeftSt; sLeftSt.size = 10.6f; sLeftSt.tabularDigits = true;
+                drawText(rt, dw, "◷ " + g.subscription->leftLabel(),
+                         D2D1::RectF(ix, iy, ix + iw - 96.0f, iy + 17.0f), theme::kTextSecondary, sLeftSt);
+                TextStyle sRightSt; sRightSt.size = 10.6f; sRightSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING; sRightSt.tabularDigits = true;
+                D2D1_COLOR_F rCol = urgent ? theme::kWarnAmber : theme::kTextSecondary;
+                drawText(rt, dw, rightCd, D2D1::RectF(ix + iw - 102.0f, iy, ix + iw, iy + 17.0f), rCol, sRightSt);
+                iy += 19.0f;
             }
 
             if (!detailed) {

@@ -251,6 +251,10 @@ int SelfCheck::run() {
             }
             lines.push_back("  [ok] GPT Credits: " + (g.credits.unlimited ? std::string("无限") : g.credits.balance) +
                             " · 重置额度: " + std::to_string(g.credits.resetCreditsAvailable));
+            if (g.subscription && g.subscription->hasRenewalDate()) {
+                lines.push_back("  [ok] GPT 订阅有效期: " + g.subscription->leftLabel() +
+                                " (" + g.subscription->rightCountdown() + ")");
+            }
         } else {
             lines.push_back("  [warn] GPT 订阅余额查询未返回实时数据: " + gRes.error);
         }
