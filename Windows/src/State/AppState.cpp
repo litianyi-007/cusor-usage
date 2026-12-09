@@ -375,16 +375,23 @@ void AppState::runCursorFetch(bool waitSecondary) {
     auto resolved = cursorProvider_.auth().resolveToken();
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        cursorTokenSource_ = cursorTokenSourceText(resolved.source);
+        cursorTokenSource_ = resolved.encryptedLocalStorage
+                                 ? "本地已加密（需手动配置）"
+                                 : cursorTokenSourceText(resolved.source);
     }
 
     if (!resolved.token || resolved.token->empty()) {
-        Diagnostics::log("Grok/Cursor fetch: no accessToken found");
+        Diagnostics::log(resolved.encryptedLocalStorage
+                             ? "Grok/Cursor fetch: failed to decrypt cursor-safe-storage accessToken"
+                             : "Grok/Cursor fetch: no accessToken found");
         {
             std::lock_guard<std::mutex> lock(mutex_);
             cursor_.reset();
             lastCursorAccountFp_.clear();
-            cursorPhase_ = LoadPhase::Failed("未找到 Grok accessToken：可在设置中粘贴 token，或先登录本地客户端。");
+            cursorPhase_ = LoadPhase::Failed(
+                resolved.encryptedLocalStorage
+                    ? "本地 accessToken 使用 safe-storage 加密，自动解密失败。请点击「配置 Token」手动粘贴（加密存于本机凭据管理器）。"
+                    : "未找到 Grok accessToken：可在设置中粘贴 token，或先登录本地客户端。");
         }
         postNotify(WM_APP_STATE_UPDATED);
         return;

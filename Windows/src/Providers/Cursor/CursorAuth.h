@@ -12,6 +12,7 @@ struct LocalCursorAuth {
     std::optional<std::string> refreshToken;
     std::optional<std::string> email;
     std::optional<std::string> membershipType;
+    bool encryptedLocalStorage = false;
 };
 
 enum class CursorTokenSource {
@@ -27,9 +28,12 @@ struct ResolvedCursorToken {
     CursorTokenSource source = CursorTokenSource::None;
     std::optional<std::string> email;
     std::optional<std::string> membership;
+    bool encryptedLocalStorage = false;
 };
 
-/// Cursor auth resolver: Windows CredMan -> DPAPI config -> Read-only Cursor state.vscdb
+/// Cursor auth resolver: Windows CredMan -> DPAPI config -> read-only state.vscdb.
+/// Newer clients store accessToken as cursor-safe-storage:vN:<base64>. The payload is
+/// Chromium os_crypt "v10" AES-GCM; the key is DPAPI-wrapped in Cursor's Local State.
 class CursorAuth {
 public:
     explicit CursorAuth(const ConfigStore& store) : store_(store) {}

@@ -93,6 +93,7 @@ target_link_libraries(GGUsage PRIVATE
     winhttp
     winsqlite3
     crypt32
+    bcrypt
     advapi32
     shell32
     comctl32

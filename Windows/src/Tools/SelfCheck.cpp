@@ -92,7 +92,11 @@ int SelfCheck::run() {
             break;
         }
         case CursorTokenSource::None:
-            lines.push_back("  [warn] 未找到 Cursor accessToken（无手动 token，也未检测到本机 Cursor 登录态）");
+            if (resolved.encryptedLocalStorage) {
+                lines.push_back("  [warn] 本地 accessToken 使用 cursor-safe-storage 加密，自动解密失败，请在设置中手动粘贴 accessToken");
+            } else {
+                lines.push_back("  [warn] 未找到 Cursor accessToken（无手动 token，也未检测到本机 Cursor 登录态）");
+            }
             break;
     }
 
