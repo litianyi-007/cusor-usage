@@ -1,0 +1,39 @@
+Windows/src/State/AppState.cpp
+  s_84d0540433ea8a::t_d0d7e1317bf609 393
+  s_84d0540433ea8a::t_f608e3c2f8065e 385
+  s_84d0540433ea8a::t_a8c9399af9803a 384
+  s_84d0540433ea8a::t_4d7bd24c3c2bc7 386
+  s_84d0540433ea8a::t_21f04b52e6add0 391-392
+  s_84d0540433ea8a::t_4fe1eb01d3cf40 394
+Windows/CMakeLists.txt
+  s_84d0540433ea8a::t_4a4c87738978de 96
+Windows/src/Providers/Cursor/CursorAuth.cpp
+  s_84d0540433ea8a::t_e91c75a279ca45 48-301
+  s_84d0540433ea8a::t_1b58a43980c533 4,7-8,11-13
+  s_84d0540433ea8a::t_3e4042a18c7c94 377-397,417,421
+  s_84d0540433ea8a::t_482b0b4e46ddfe 398
+  s_84d0540433ea8a::t_4d60a223185f6a 414-416
+  s_84d0540433ea8a::t_2cb91db680fe5b 418-420
+Windows/src/Providers/Cursor/CursorAuth.h
+  s_84d0540433ea8a::t_5c53ebf9f99494 34-36
+Windows/src/Tools/SelfCheck.cpp
+  s_84d0540433ea8a::t_7505682cfcd5b8 96
+  s_84d0540433ea8a::t_1af3cf746c1352 95
+  s_84d0540433ea8a::t_df912303cdb435 97-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d622f51df27619e8851c76ad5dcf9e6fdc5d2c6",
+  "prompts": {},
+  "sessions": {
+    "s_84d0540433ea8a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b7951d11-72bd-4e64-8106-8368bcfc3ea8",
+        "model": "grok-4.7"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    }
+  }
+}
