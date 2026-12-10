@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gg {
@@ -80,7 +81,10 @@ class CursorAPI {
 public:
     ApiResult<PeriodUsage> fetchPeriodUsage(const std::string& token, int timeoutMs = 25000) const;
     std::optional<PlanInfo> fetchPlanInfo(const std::string& token, int timeoutMs = 15000) const;
-    std::optional<AggregatedUsageEventsResponse> fetchAggregatedUsageEvents(const std::string& token, int timeoutMs = 20000) const;
+    std::optional<AggregatedUsageEventsResponse> fetchAggregatedUsageEvents(
+        const std::string& token, int timeoutMs = 20000,
+        std::optional<int64_t> startMs = std::nullopt,
+        std::optional<int64_t> endMs = std::nullopt) const;
 
 private:
     struct HttpResponse {
@@ -89,7 +93,8 @@ private:
         std::string transportError;
     };
 
-    HttpResponse postConnectJson(const std::wstring& path, const std::string& token, int timeoutMs) const;
+    HttpResponse postConnectJson(const std::wstring& path, const std::string& token, int timeoutMs,
+                                 std::string_view body = "{}") const;
 };
 
 } // namespace gg

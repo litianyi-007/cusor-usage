@@ -137,6 +137,9 @@ HudRenderOptions makeStaticOptions(const UiSnapshot& snap, bool expanded) {
     if (snap.codexHistory) {
         opt.animGptTodayTokens = static_cast<double>(snap.codexHistory->todayTokens);
     }
+    if (snap.cursor && snap.cursor->todayTokens) {
+        opt.animGrokTodayTokens = static_cast<double>(*snap.cursor->todayTokens);
+    }
     if (snap.agHistory) {
         bool inc = snap.settings.includeCliTokens;
         opt.animTodayTokens = static_cast<double>(snap.agHistory->today(inc).totalTokens());

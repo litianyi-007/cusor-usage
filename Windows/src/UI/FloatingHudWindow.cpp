@@ -775,10 +775,12 @@ float measureCodexCardHeight(const UiSnapshot& snap, bool detailed) {
     return h;
 }
 
+constexpr float kUsageSummaryCardHeight = 144.0f;
+
 float measureExpandedContentHeight(const UiSnapshot& snap) {
     switch (snap.activeTab) {
         case PanelTab::Overview: {
-            float ch = measureCursorCardHeight(snap, false) + 9.0f + measureAntigravityCardHeight(snap, false);
+            float ch = kUsageSummaryCardHeight + 9.0f + measureCursorCardHeight(snap, false) + 9.0f + measureAntigravityCardHeight(snap, false);
             if (shouldShowCodexInOverview(snap)) {
                 ch += 9.0f + measureCodexCardHeight(snap, false);
             }
@@ -802,7 +804,21 @@ D2D1_SIZE_F FloatingHudWindow::measureDesiredDipSize(const UiSnapshot& snap, boo
         bool hasGpt = shouldShowCodexInOverview(snap);
         float w = 354.0f;
         switch (snap.settings.displayMode) {
-            case HudDisplayMode::Both: w = hasGpt ? 430.0f : 354.0f; break;
+            case HudDisplayMode::Both:
+                if (!hasGpt) {
+                    w = 354.0f;
+                } else {
+                    // Fixed token slot so the value sits next to the chevron.
+                    // 44 icon + 54 Grok + 76 Gemini + 66 GPT + 36 separators + slot + 42 chevron gutter.
+                    float tokenSlot = 64.0f;
+                    if (snap.settings.clickThrough) tokenSlot += 16.0f;
+                    if (snap.agHistory && snap.agHistory->today(snap.settings.includeCliTokens).totalTokens() > 0 &&
+                        !snap.agHistory->hourly12(snap.settings.includeCliTokens).empty()) {
+                        tokenSlot += 40.0f;
+                    }
+                    w = 318.0f + tokenSlot;
+                }
+                break;
             case HudDisplayMode::CursorOnly: w = 256.0f; break;
             case HudDisplayMode::AntigravityOnly: w = 266.0f; break;
             case HudDisplayMode::GptOnly: w = 276.0f; break;
@@ -958,12 +974,18 @@ void FloatingHudWindow::renderScene(
         // Token consumption telemetry + mini sparkline!
         float tokW = std::max(58.0f, rightLimit - x);
         bool gptTokMode = (snap.settings.displayMode == HudDisplayMode::GptOnly);
-        uint64_t todayTok = gptTokMode
-                                ? static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animGptTodayTokens)))
-                                : static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animTodayTokens)));
+        auto mode = snap.settings.displayMode;
+        bool countAg = countAntigravityToday(mode);
+        bool countGpt = countGptToday(mode);
+        bool countGrok = countGrokToday(mode);
+        uint64_t agToday = static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animTodayTokens)));
+        uint64_t gptToday = static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animGptTodayTokens)));
+        uint64_t grokToday = static_cast<uint64_t>(std::max<int64_t>(0LL, std::llround(opt.animGrokTodayTokens)));
+        uint64_t todayTok = (countAg ? agToday : 0) + (countGpt ? gptToday : 0) + (countGrok ? grokToday : 0);
         std::string tokStr = Formatting::tokens(todayTok);
 
-        bool hasSpark = !gptTokMode && snap.agHistory && !snap.agHistory->hourly12(snap.settings.includeCliTokens).empty() && tokW >= 96.0f;
+        bool hasSpark = countAg && agToday > 0 && snap.agHistory &&
+                        !snap.agHistory->hourly12(snap.settings.includeCliTokens).empty() && tokW >= 96.0f;
         float textAreaW = hasSpark ? (tokW - 38.0f) : tokW;
 
         // Live pulsing indicator dot next to "Token" (smoothly cross-fades to "+delta" pill during token spike!)
@@ -1669,6 +1691,58 @@ void FloatingHudWindow::renderScene(
     float drawY = y - clampedScroll;
     switch (snap.activeTab) {
         case PanelTab::Overview: {
+            {
+                float ch = kUsageSummaryCardHeight;
+                D2D1_RECT_F r = D2D1::RectF(cx0, drawY, cx1, drawY + ch);
+                fillRounded(rt, r, 14.0f, theme::rgba(1, 1, 1, 0.048f));
+                strokeRounded(rt, r, 14.0f, theme::rgba(1, 1, 1, 0.085f), 0.85f);
+                float ix = r.left + 12.0f;
+                float iw = (r.right - r.left) - 24.0f;
+                float iy = r.top + 11.0f;
+                TextStyle titleSt;
+                titleSt.size = 13.0f;
+                titleSt.weight = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+                drawText(rt, dw, "用量", D2D1::RectF(ix, iy, ix + 80.0f, iy + 20.0f), theme::kTextPrimary, titleSt);
+                TextStyle hintSt;
+                hintSt.size = 10.5f;
+                hintSt.align = DWRITE_TEXT_ALIGNMENT_TRAILING;
+                drawText(rt, dw, "今日 Token", D2D1::RectF(ix + 80.0f, iy + 1.0f, ix + iw, iy + 20.0f), theme::kTextSecondary, hintSt);
+                iy += 28.0f;
+
+                bool inc = snap.settings.includeCliTokens;
+                std::string grokText = (snap.cursor && snap.cursor->todayTokens)
+                                           ? Formatting::tokens(*snap.cursor->todayTokens)
+                                           : "—";
+                std::string agText = snap.agHistory
+                                         ? Formatting::tokens(snap.agHistory->today(inc).totalTokens())
+                                         : "—";
+                std::string gptText = snap.codexHistory
+                                          ? Formatting::tokens(snap.codexHistory->todayTokens)
+                                          : "—";
+                uint64_t sum = 0;
+                bool any = false;
+                if (snap.cursor && snap.cursor->todayTokens) {
+                    sum += *snap.cursor->todayTokens;
+                    any = true;
+                }
+                if (snap.agHistory) {
+                    sum += snap.agHistory->today(inc).totalTokens();
+                    any = true;
+                }
+                if (snap.codexHistory) {
+                    sum += snap.codexHistory->todayTokens;
+                    any = true;
+                }
+                std::string totalText = any ? Formatting::tokens(sum) : "—";
+
+                float pw = (iw - 6.0f) / 2.0f;
+                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "Grok", grokText, theme::kCursorBlue);
+                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "Antigravity", agText, theme::kGeminiEmerald);
+                iy += 50.0f;
+                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "GPT", gptText, theme::kGptMint);
+                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "合计", totalText, theme::kTextPrimary);
+            }
+            drawY += kUsageSummaryCardHeight + 9.0f;
             float ch1 = drawCursorCard(drawY, false);
             drawY += ch1 + 9.0f;
             float ch2 = drawAntigravityCard(drawY, false);
@@ -1957,6 +2031,7 @@ void FloatingHudWindow::renderFrame() {
     opt.animGptUsed = rollGptUsed_.current;
     opt.animGptSecondaryUsed = rollGptSecondaryUsed_.current;
     opt.animGptTodayTokens = rollGptTodayTokens_.current;
+    opt.animGrokTodayTokens = rollGrokTodayTokens_.current;
     opt.animTodayTokens = rollTodayTokens_.current;
     opt.animWeekTokens = rollWeekTokens_.current;
     opt.animAllTokens = rollAllTokens_.current;
@@ -2142,6 +2217,11 @@ void FloatingHudWindow::syncTargetsFromSnapshot(bool instant) {
     if (snap_.codexHistory) {
         rollGptTodayTokens_.setTarget(static_cast<double>(snap_.codexHistory->todayTokens), eco);
     }
+    if (snap_.cursor && snap_.cursor->todayTokens) {
+        rollGrokTodayTokens_.setTarget(static_cast<double>(*snap_.cursor->todayTokens), eco);
+    } else {
+        rollGrokTodayTokens_.setTarget(0.0, eco);
+    }
     if (snap_.agHistory) {
         bool inc = snap_.settings.includeCliTokens;
         rollTodayTokens_.setTarget(static_cast<double>(snap_.agHistory->today(inc).totalTokens()), eco);
@@ -2312,6 +2392,7 @@ bool FloatingHudWindow::stepAnimations(float dt) {
     active |= rollGptUsed_.step(dt);
     active |= rollGptSecondaryUsed_.step(dt);
     active |= rollGptTodayTokens_.step(dt);
+    active |= rollGrokTodayTokens_.step(dt);
     active |= rollTodayTokens_.step(dt);
     active |= rollWeekTokens_.step(dt);
     active |= rollAllTokens_.step(dt);

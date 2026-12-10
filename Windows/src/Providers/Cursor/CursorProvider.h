@@ -36,6 +36,8 @@ struct CursorSnapshot {
     std::optional<std::string> membership;
     CursorTokenSource tokenSource = CursorTokenSource::None;
     std::optional<CursorPoolBreakdown> breakdown;
+    /// Input + output tokens for the local day, from a ranged usage query. Empty until that query returns.
+    std::optional<uint64_t> todayTokens;
     int64_t fetchedAtUnix = 0;
 
     std::optional<double> autoPercent() const {

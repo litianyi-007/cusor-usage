@@ -133,6 +133,18 @@ int SelfCheck::run() {
                                   "  [ok] GetAggregatedUsageEvents: Cursor $%.2f / Other $%.2f (合计 $%.2f)",
                                   bd->cursorCents / 100.0, bd->otherCents / 100.0, bd->totalCents() / 100.0);
                     lines.push_back(buf);
+                    lines.push_back("  [ok] Grok 本周期 Token: " + Formatting::tokens(bd->totalTokens()));
+                    int64_t dayStartMs = Formatting::startOfLocalTodayUnixSec(0) * 1000;
+                    int64_t nowMs = Formatting::nowUnixSec() * 1000;
+                    if (auto todayAgg = cursorProvider.api().fetchAggregatedUsageEvents(*resolved.token, 20000, dayStartMs, nowMs)) {
+                        if (auto todayBd = CursorProvider::computeBreakdown(usage, *todayAgg)) {
+                            lines.push_back("  [ok] Grok 今日 Token: " + Formatting::tokens(todayBd->totalTokens()));
+                        } else {
+                            lines.push_back("  [ok] Grok 今日 Token: 0");
+                        }
+                    } else {
+                        lines.push_back("  [warn] Grok 今日用量未返回");
+                    }
                     if (!bd->topModels.empty()) {
                         std::snprintf(buf, sizeof(buf), "  [ok] Top 模型: %s $%.2f",
                                       bd->topModels[0].name.c_str(), bd->topModels[0].cents / 100.0);

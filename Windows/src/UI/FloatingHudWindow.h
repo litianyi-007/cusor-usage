@@ -37,6 +37,7 @@ struct HudRenderOptions {
     double animGptUsed = 0.0;
     double animGptSecondaryUsed = 0.0;
     double animGptTodayTokens = 0.0;
+    double animGrokTodayTokens = 0.0;
     double animTodayTokens = 0.0;
     double animWeekTokens = 0.0;
     double animAllTokens = 0.0;
@@ -172,6 +173,7 @@ private:
     RollingValue rollGptUsed_;
     RollingValue rollGptSecondaryUsed_;
     RollingValue rollGptTodayTokens_;
+    RollingValue rollGrokTodayTokens_;
     RollingValue rollTodayTokens_;
     RollingValue rollWeekTokens_;
     RollingValue rollAllTokens_;

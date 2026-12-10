@@ -48,11 +48,10 @@ std::string UiSnapshot::compactStatusSummary() const {
             return aText ? ("Gemini " + *aText) : "Gemini --";
         case HudDisplayMode::GptOnly:
             return gText ? ("GPT " + *gText) : "GPT --";
-        case HudDisplayMode::TokensOnly:
-            if (agHistory && agHistory->hasAnyData()) {
-                return "今日 " + Formatting::tokens(agHistory->today(settings.includeCliTokens).totalTokens());
-            }
-            return "Token 0";
+        case HudDisplayMode::TokensOnly: {
+            uint64_t today = countedTodayTokens();
+            return today > 0 ? ("今日 " + Formatting::tokens(today)) : "Token 0";
+        }
         case HudDisplayMode::Both:
         default: {
             std::string out;
@@ -84,14 +83,27 @@ std::wstring UiSnapshot::trayTooltip() const {
             else if (codex->credits.resetCreditsAvailable > 0) tip += " · 重置×" + std::to_string(codex->credits.resetCreditsAvailable);
         }
     }
-    if (agHistory && agHistory->hasAnyData()) {
-        auto today = agHistory->today(settings.includeCliTokens);
-        tip += "\n今日 Token: " + Formatting::tokens(today.totalTokens());
+    if ((cursor && cursor->todayTokens) || agHistory || codexHistory) {
+        tip += "\n今日 Token: " + Formatting::tokens(countedTodayTokens());
     }
     // NOTIFYICONDATAW szTip max is 127 chars + null
     std::wstring w = Formatting::toWide(tip);
     if (w.size() > 125) w.resize(125);
     return w;
+}
+
+uint64_t UiSnapshot::countedTodayTokens() const {
+    uint64_t total = 0;
+    if (countGrokToday(settings.displayMode) && cursor && cursor->todayTokens) {
+        total += *cursor->todayTokens;
+    }
+    if (countAntigravityToday(settings.displayMode) && agHistory) {
+        total += agHistory->today(settings.includeCliTokens).totalTokens();
+    }
+    if (countGptToday(settings.displayMode) && codexHistory) {
+        total += codexHistory->todayTokens;
+    }
+    return total;
 }
 
 int UiSnapshot::trayBadgeStatus() const {
@@ -295,7 +307,19 @@ void AppState::runLocalHistoryScan() {
     bool pulse = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        uint64_t newToday = hist.today(settings_.includeCliTokens).totalTokens();
+        const CodexLocalHistorySnapshot* gptForToday = nullptr;
+        if (gptHist.hasAnyData()) gptForToday = &gptHist;
+        else if (codexHistory_) gptForToday = &*codexHistory_;
+        uint64_t newToday = 0;
+        if (countGrokToday(settings_.displayMode) && cursor_ && cursor_->todayTokens) {
+            newToday += *cursor_->todayTokens;
+        }
+        if (countAntigravityToday(settings_.displayMode)) {
+            newToday += hist.today(settings_.includeCliTokens).totalTokens();
+        }
+        if (countGptToday(settings_.displayMode) && gptForToday) {
+            newToday += gptForToday->todayTokens;
+        }
         if (prevTodayTokens_.has_value() && newToday > *prevTodayTokens_) {
             lastTokenDelta_ = static_cast<int64_t>(newToday - *prevTodayTokens_);
             ++tokenPulseSeq_;
@@ -434,6 +458,7 @@ void AppState::runCursorFetch(bool waitSecondary) {
         snap.membership = resolved.membership ? resolved.membership : ((sameAccount && cursor_) ? cursor_->membership : std::nullopt);
         snap.tokenSource = resolved.source;
         snap.breakdown = (sameAccount && cursor_) ? cursor_->breakdown : std::nullopt;
+        snap.todayTokens = (sameAccount && cursor_) ? cursor_->todayTokens : std::nullopt;
         snap.fetchedAtUnix = Formatting::nowUnixSec();
         cursor_ = std::move(snap);
         cursorPhase_ = LoadPhase::Loaded();
@@ -447,13 +472,21 @@ void AppState::runCursorFetch(bool waitSecondary) {
         if (shuttingDown_.load()) return;
         std::optional<PlanInfo> plan;
         std::optional<AggregatedUsageEventsResponse> agg;
+        std::optional<AggregatedUsageEventsResponse> todayAgg;
+        int64_t dayStartMs = Formatting::startOfLocalTodayUnixSec(0) * 1000;
+        int64_t nowMs = Formatting::nowUnixSec() * 1000;
         std::thread tp([&]() { plan = cursorProvider_.api().fetchPlanInfo(tokenCopy); });
         std::thread ta([&]() { agg = cursorProvider_.api().fetchAggregatedUsageEvents(tokenCopy); });
+        std::thread tt([&]() {
+            todayAgg = cursorProvider_.api().fetchAggregatedUsageEvents(tokenCopy, 20000, dayStartMs, nowMs);
+        });
         if (tp.joinable()) tp.join();
         if (ta.joinable()) ta.join();
+        if (tt.joinable()) tt.join();
         if (shuttingDown_.load()) return;
 
         bool changed = false;
+        bool pulse = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (cursor_ && lastCursorAccountFp_ == curFp) {
@@ -466,8 +499,33 @@ void AppState::runCursorFetch(bool waitSecondary) {
                     cursor_->breakdown = CursorProvider::computeBreakdown(usage, *agg);
                     changed = true;
                 }
+                if (todayAgg) {
+                    if (auto todayBd = CursorProvider::computeBreakdown(usage, *todayAgg)) {
+                        cursor_->todayTokens = todayBd->totalTokens();
+                    } else {
+                        cursor_->todayTokens = 0;
+                    }
+                    changed = true;
+                    uint64_t newToday = 0;
+                    if (countGrokToday(settings_.displayMode) && cursor_->todayTokens) {
+                        newToday += *cursor_->todayTokens;
+                    }
+                    if (countAntigravityToday(settings_.displayMode) && agHistory_) {
+                        newToday += agHistory_->today(settings_.includeCliTokens).totalTokens();
+                    }
+                    if (countGptToday(settings_.displayMode) && codexHistory_) {
+                        newToday += codexHistory_->todayTokens;
+                    }
+                    if (prevTodayTokens_.has_value() && newToday > *prevTodayTokens_) {
+                        lastTokenDelta_ = static_cast<int64_t>(newToday - *prevTodayTokens_);
+                        ++tokenPulseSeq_;
+                        pulse = true;
+                    }
+                    prevTodayTokens_ = newToday;
+                }
             }
         }
+        if (pulse) postNotify(WM_APP_TOKEN_PULSE);
         if (changed) postNotify(WM_APP_STATE_UPDATED);
     };
 

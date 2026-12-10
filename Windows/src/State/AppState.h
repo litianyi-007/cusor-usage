@@ -51,6 +51,8 @@ struct UiSnapshot {
     std::string compactStatusSummary() const;
     std::wstring trayTooltip() const;
     int trayBadgeStatus() const;
+    /// Today tokens included by the current display mode. Both and TokensOnly count all three sources.
+    uint64_t countedTodayTokens() const;
 };
 
 class AppState {

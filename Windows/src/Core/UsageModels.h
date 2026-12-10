@@ -42,6 +42,18 @@ enum class HudDisplayMode : int {
     TokensOnly = 4
 };
 
+inline bool countGrokToday(HudDisplayMode mode) {
+    return mode == HudDisplayMode::Both || mode == HudDisplayMode::TokensOnly || mode == HudDisplayMode::CursorOnly;
+}
+
+inline bool countAntigravityToday(HudDisplayMode mode) {
+    return mode == HudDisplayMode::Both || mode == HudDisplayMode::TokensOnly || mode == HudDisplayMode::AntigravityOnly;
+}
+
+inline bool countGptToday(HudDisplayMode mode) {
+    return mode == HudDisplayMode::Both || mode == HudDisplayMode::TokensOnly || mode == HudDisplayMode::GptOnly;
+}
+
 enum class GlassMaterial : int {
     LiquidAcrylic = 0,   // Windows 11 DWM Transient Acrylic + specular glass overlay
     MicaAlt = 1,         // Windows 11 DWM Mica Alt (ultra low GPU)

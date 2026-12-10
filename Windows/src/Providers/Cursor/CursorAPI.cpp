@@ -40,7 +40,8 @@ std::string winErrorMessage(DWORD err) {
 
 } // namespace
 
-CursorAPI::HttpResponse CursorAPI::postConnectJson(const std::wstring& path, const std::string& token, int timeoutMs) const {
+CursorAPI::HttpResponse CursorAPI::postConnectJson(const std::wstring& path, const std::string& token, int timeoutMs,
+                                                   std::string_view body) const {
     HttpResponse resp;
 
     ScopedWinHttp session(WinHttpOpen(
@@ -91,14 +92,14 @@ CursorAPI::HttpResponse CursorAPI::postConnectJson(const std::wstring& path, con
         L"Connect-Protocol-Version: 1\r\n"
         L"Accept: application/json\r\n";
 
-    static constexpr char kPayload[] = "{}";
+    if (body.empty()) body = "{}";
     BOOL sent = WinHttpSendRequest(
             request,
             headers.c_str(),
             static_cast<DWORD>(headers.size()),
-            const_cast<char*>(kPayload),
-            2,
-            2,
+            const_cast<char*>(body.data()),
+            static_cast<DWORD>(body.size()),
+            static_cast<DWORD>(body.size()),
             0);
     if (!headers.empty()) {
         SecureZeroMemory(headers.data(), headers.size() * sizeof(wchar_t));
@@ -239,8 +240,13 @@ std::optional<PlanInfo> CursorAPI::fetchPlanInfo(const std::string& token, int t
     return info;
 }
 
-std::optional<AggregatedUsageEventsResponse> CursorAPI::fetchAggregatedUsageEvents(const std::string& token, int timeoutMs) const {
-    auto http = postConnectJson(L"/aiserver.v1.DashboardService/GetAggregatedUsageEvents", token, timeoutMs);
+std::optional<AggregatedUsageEventsResponse> CursorAPI::fetchAggregatedUsageEvents(
+    const std::string& token, int timeoutMs, std::optional<int64_t> startMs, std::optional<int64_t> endMs) const {
+    std::string body = "{}";
+    if (startMs && endMs && *endMs > *startMs) {
+        body = "{\"startDate\":" + std::to_string(*startMs) + ",\"endDate\":" + std::to_string(*endMs) + "}";
+    }
+    auto http = postConnectJson(L"/aiserver.v1.DashboardService/GetAggregatedUsageEvents", token, timeoutMs, body);
     if (!http.transportError.empty() || http.statusCode < 200 || http.statusCode >= 300) {
         return std::nullopt;
     }
