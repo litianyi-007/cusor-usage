@@ -1,0 +1,32 @@
+Windows/src/UI/FloatingHudWindow.h
+  s_84d0540433ea8a::t_ff5c4fb11825d7 213-214
+  s_84d0540433ea8a::t_74d42794c75698 166-167
+  s_84d0540433ea8a::t_7b790d77aeee92 215
+  s_84d0540433ea8a::t_2cce28f31af0eb 168
+Windows/src/UI/FloatingHudWindow.cpp
+  s_486afd4015cf56::t_889768a5216788 2044,2068,2115,2143-2144,2357-2385,2417,2584,2606,2732
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "789fa5509a3f3ddc519b4f21cec5cadb44d14e0d",
+  "prompts": {},
+  "sessions": {
+    "s_486afd4015cf56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a215da-15ca-7850-8be6-546ce0c5d112",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    },
+    "s_84d0540433ea8a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b7951d11-72bd-4e64-8106-8368bcfc3ea8",
+        "model": "headless"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    }
+  }
+}
