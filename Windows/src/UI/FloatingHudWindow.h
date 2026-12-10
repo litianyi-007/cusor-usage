@@ -163,6 +163,9 @@ private:
     float refreshSpin_ = 0.0f;
 
     SpringValue hoverSpring_{0.0f, 0.0f, 0.0f, 220.0f, 24.0f};
+    SpringValue opacitySpring_{1.0f, 0.0f, 1.0f, 360.0f, 48.0f, 0.004f};
+    bool opacityInitialized_ = false;
+    uint8_t layeredAlpha_ = 255;
     SpringValue tabSpring_{0.0f, 0.0f, 0.0f, 340.0f, 28.0f};
     SpringValue widthSpring_{340.0f, 0.0f, 340.0f, 320.0f, 30.0f, 0.4f};
     SpringValue heightSpring_{48.0f, 0.0f, 48.0f, 320.0f, 30.0f, 0.4f};
@@ -207,6 +210,9 @@ private:
     void ensureAnimLoopRunning();
     void stopAnimLoop();
     bool stepAnimations(float dt);
+    bool capsuleShouldDim() const;
+    void updateIdleOpacity();
+    void applyLayerOpacity(float opacity);
     void handleHitAction(HitZone::Kind kind);
     HitZone findHit(float dipX, float dipY) const;
 };

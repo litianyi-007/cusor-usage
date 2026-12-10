@@ -2041,6 +2041,7 @@ void FloatingHudWindow::renderFrame() {
 
     d2dContext_->BeginDraw();
     d2dContext_->Clear(D2D1::ColorF(0, 0, 0, 0));
+    applyLayerOpacity(opacitySpring_.value);
     renderScene(d2dContext_.Get(), d2dFactory_.Get(), dwriteFactory_.Get(), snap_,
                 D2D1::SizeF(dipWidth_, dipHeight_), opt, &hitZones_);
     HRESULT hr = d2dContext_->EndDraw();
@@ -2064,6 +2065,7 @@ void FloatingHudWindow::show(bool activate) {
     if (snap_.settings.alwaysOnTop) {
         SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+    updateIdleOpacity();
     renderFrame();
     ensureAnimLoopRunning();
 }
@@ -2110,6 +2112,7 @@ void FloatingHudWindow::setExpanded(bool expanded) {
     } else if (hwnd_) {
         KillTimer(hwnd_, kTimerCollapse);
     }
+    updateIdleOpacity();
     ensureAnimLoopRunning();
     renderFrame();
 }
@@ -2137,6 +2140,8 @@ void FloatingHudWindow::applySettings(const AppSettings& s) {
                  0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
     DwmGlass::applyFloatingBackdrop(hwnd_, s.glassMaterial, s.glassOpacity);
+    layeredAlpha_ = 0;
+    updateIdleOpacity();
 
     if (materialChanged || modeChanged) {
         auto target = measureDesiredDipSize(snap_, expanded_);
@@ -2349,6 +2354,35 @@ void FloatingHudWindow::restartDataTimers() {
     SetTimer(hwnd_, kTimerLocalFast, 10000u, nullptr);
 }
 
+bool FloatingHudWindow::capsuleShouldDim() const {
+    if (expanded_ || !visible_ || snap_.settings.clickThrough) return false;
+    if (mouseInside_) return false;
+    return GetForegroundWindow() != hwnd_;
+}
+
+void FloatingHudWindow::applyLayerOpacity(float opacity) {
+    if (!hwnd_) return;
+    BYTE alpha = static_cast<BYTE>(std::lround(std::clamp(opacity, 0.0f, 1.0f) * 255.0f));
+    if (alpha == layeredAlpha_) return;
+    layeredAlpha_ = alpha;
+    LONG_PTR ex = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
+    if ((ex & WS_EX_LAYERED) == 0) {
+        SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+    }
+    SetLayeredWindowAttributes(hwnd_, 0, alpha, LWA_ALPHA);
+}
+
+void FloatingHudWindow::updateIdleOpacity() {
+    if (!hwnd_ || !visible_) return;
+    constexpr float kIdleOpacity = 0.20f;
+    float target = capsuleShouldDim() ? kIdleOpacity : 1.0f;
+    bool instant = !opacityInitialized_ || snap_.settings.animationQuality == AnimationQuality::Eco;
+    opacityInitialized_ = true;
+    opacitySpring_.setTarget(target, instant);
+    applyLayerOpacity(opacitySpring_.value);
+    if (!opacitySpring_.isSettled()) ensureAnimLoopRunning();
+}
+
 void FloatingHudWindow::ensureAnimLoopRunning() {
     if (!hwnd_ || !visible_ || animTimerRunning_) return;
     lastTick_ = std::chrono::steady_clock::now();
@@ -2380,6 +2414,7 @@ bool FloatingHudWindow::stepAnimations(float dt) {
     }
 
     active |= hoverSpring_.step(dt);
+    active |= opacitySpring_.step(dt);
     active |= tabSpring_.step(dt);
 
     bool geomChanged = widthSpring_.step(dt);
@@ -2546,6 +2581,7 @@ LRESULT FloatingHudWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
             if (!mouseInside_) {
                 mouseInside_ = true;
                 hoverSpring_.setTarget(1.0f, snap_.settings.animationQuality == AnimationQuality::Eco);
+                updateIdleOpacity();
                 ensureAnimLoopRunning();
             }
 
@@ -2567,6 +2603,7 @@ LRESULT FloatingHudWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
             hoveredHitId_ = -1;
             mouseDip_ = D2D1::Point2F(-999.0f, -999.0f);
             hoverSpring_.setTarget(0.0f, snap_.settings.animationQuality == AnimationQuality::Eco);
+            updateIdleOpacity();
             ensureAnimLoopRunning();
             renderFrame();
             return 0;
@@ -2692,6 +2729,7 @@ LRESULT FloatingHudWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
             } else {
                 KillTimer(hwnd_, kTimerCollapse);
             }
+            updateIdleOpacity();
             break;
 
         case WM_APP_STATE_UPDATED:
