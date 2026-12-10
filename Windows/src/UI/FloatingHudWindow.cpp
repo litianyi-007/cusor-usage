@@ -2105,6 +2105,10 @@ void FloatingHudWindow::setExpanded(bool expanded) {
     sheenWave_.trigger(0.85f);
     if (expanded_) {
         state_.refreshLocalTokensFastAsync();
+        // Own the foreground so the next click outside is a real focus loss.
+        SetForegroundWindow(hwnd_);
+    } else if (hwnd_) {
+        KillTimer(hwnd_, kTimerCollapse);
     }
     ensureAnimLoopRunning();
     renderFrame();
@@ -2661,6 +2665,32 @@ LRESULT FloatingHudWindow::wndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
                     state_.refreshLocalTokensFastAsync();
                 }
                 return 0;
+            }
+            if (wParam == kTimerCollapse) {
+                HWND fg = GetForegroundWindow();
+                wchar_t cls[32]{};
+                if (fg) GetClassNameW(fg, cls, 32);
+                // Popup menus borrow activation; keep waiting until they close.
+                if (wcscmp(cls, L"#32768") == 0) return 0;
+                KillTimer(hwnd_, kTimerCollapse);
+                if (expanded_ && visible_ && fg != hwnd_) {
+                    if (dragging_) {
+                        dragging_ = false;
+                        ReleaseCapture();
+                    }
+                    setExpanded(false);
+                }
+                return 0;
+            }
+            break;
+
+        case WM_ACTIVATE:
+            if (LOWORD(wParam) == WA_INACTIVE) {
+                if (expanded_ && visible_) {
+                    SetTimer(hwnd_, kTimerCollapse, 50, nullptr);
+                }
+            } else {
+                KillTimer(hwnd_, kTimerCollapse);
             }
             break;
 

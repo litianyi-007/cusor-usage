@@ -113,6 +113,7 @@ private:
     static constexpr UINT_PTR kTimerAnim = 1;
     static constexpr UINT_PTR kTimerRefresh = 2;
     static constexpr UINT_PTR kTimerLocalFast = 3;
+    static constexpr UINT_PTR kTimerCollapse = 4;
 
     AppState& state_;
     Callbacks callbacks_;
