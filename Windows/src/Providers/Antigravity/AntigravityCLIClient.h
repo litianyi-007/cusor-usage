@@ -11,7 +11,7 @@
 
 namespace gg {
 
-/// Safe non-interactive client for official `agy.exe -p /usage --output-format json` and `/credits`
+/// Safe non-interactive client for official `agy.exe --use_host_auth -p /usage --output-format json` and `/credits`.
 class AntigravityCLIClient {
 public:
     explicit AntigravityCLIClient(const ConfigStore& store) : store_(store) {}

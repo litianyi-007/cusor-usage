@@ -293,6 +293,16 @@ AntigravityCLIClient::CommandOutput AntigravityCLIClient::runHiddenCommand(
     envOverrides[L"AGY_CLI_DISABLE_AUTO_UPDATE"] = L"true";
     envOverrides[L"NO_COLOR"] = L"1";
     envOverrides[L"BROWSER"] = L"nul";
+    // Desktop login is stored against the real ~/.gemini directory. A relative
+    // ".gemini" cannot be resolved from the isolated temp cwd.
+    if (getEnvVar(L"ANTIGRAVITY_GEMINI_DIR").empty()) {
+        std::wstring geminiHome = getEnvVar(L"GEMINI_CLI_HOME");
+        if (geminiHome.empty()) {
+            std::wstring profile = getEnvVar(L"USERPROFILE");
+            if (!profile.empty()) geminiHome = profile + L"\\.gemini";
+        }
+        if (!geminiHome.empty()) envOverrides[L"ANTIGRAVITY_GEMINI_DIR"] = geminiHome;
+    }
     auto envBlock = buildChildEnvironmentBlock(envOverrides);
 
     std::wstring cmdLine = L"\"" + exePath + L"\" " + args;
@@ -414,9 +424,12 @@ ApiResult<AntigravityQuotaSnapshot> AntigravityCLIClient::fetchQuotaSummary(cons
         return result;
     }
     auto ver = detectVersion(*bin);
+    // --use_host_auth reads the desktop unified keyring token. Without it,
+    // print mode treats a signed-in account as logged out and opens a browser
+    // login on every poll.
     auto out = runHiddenCommand(
         Formatting::toWide(*bin),
-        L"-p /usage --output-format json --print-timeout 30s",
+        L"--use_host_auth -p /usage --output-format json --print-timeout 30s",
         35000);
     return parseUsageOutput(out, *bin, ver);
 }
@@ -426,7 +439,7 @@ std::optional<AntigravityCreditsInfo> AntigravityCLIClient::fetchCredits(const s
     if (!bin) return std::nullopt;
     auto out = runHiddenCommand(
         Formatting::toWide(*bin),
-        L"-p /credits --output-format json --print-timeout 25s",
+        L"--use_host_auth -p /credits --output-format json --print-timeout 25s",
         28000);
     if (out.timedOut || !out.spawnError.empty() || out.exitCode != 0) return std::nullopt;
 
