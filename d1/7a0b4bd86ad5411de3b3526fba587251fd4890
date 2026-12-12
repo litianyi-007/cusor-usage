@@ -1,0 +1,23 @@
+Windows/src/Providers/Antigravity/AntigravityCLIClient.h
+  s_84d0540433ea8a::t_896e928aae97b2 14
+Windows/src/Providers/Antigravity/AntigravityCLIClient.cpp
+  s_84d0540433ea8a::t_cce29572b61470 442
+  s_84d0540433ea8a::t_58c5612dc6ca3f 296-305
+  s_84d0540433ea8a::t_02bf69bbeeddac 427-429,432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d17a0b4bd86ad5411de3b3526fba587251fd4890",
+  "prompts": {},
+  "sessions": {
+    "s_84d0540433ea8a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b7951d11-72bd-4e64-8106-8368bcfc3ea8",
+        "model": "headless"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    }
+  }
+}
