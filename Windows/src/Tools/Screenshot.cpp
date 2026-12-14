@@ -121,7 +121,7 @@ HudRenderOptions makeStaticOptions(const UiSnapshot& snap, bool expanded) {
     opt.sparkleAngleDeg = 18.0f;
     opt.sheenPhase = 0.42f;
     opt.hoverIntensity = 0.65f;
-    opt.tabIndicatorPos = static_cast<float>(snap.activeTab);
+    opt.tabIndicatorPos = static_cast<float>(panelTabVisualSlot(snap.activeTab));
     if (snap.cursor) {
         opt.animCursorAuto = snap.cursor->autoPercent().value_or(0.0);
         opt.animCursorApi = snap.cursor->apiPercent().value_or(0.0);

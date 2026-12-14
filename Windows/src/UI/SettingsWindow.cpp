@@ -185,7 +185,7 @@ void SettingsWindow::renderScene(
     y += 40.0f;
 
     auto drawSegmented = [&](float topY, const std::string& label, const std::vector<std::string>& opts,
-                             int selected, SettingsHitZone::Kind kind) -> float {
+                             int selected, SettingsHitZone::Kind kind, const int* values = nullptr) -> float {
         drawText(rt, dw, label, D2D1::RectF(x0 + 12.0f, topY, x1 - 12.0f, topY + 15.0f),
                  theme::kTextSecondary, 10.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
         float barY = topY + 18.0f;
@@ -198,8 +198,9 @@ void SettingsWindow::renderScene(
         for (size_t i = 0; i < opts.size(); ++i) {
             D2D1_RECT_F ir = D2D1::RectF(bar.left + 3.0f + static_cast<float>(i) * itemW, bar.top + 3.0f,
                                          bar.left + 3.0f + static_cast<float>(i + 1) * itemW, bar.bottom - 3.0f);
-            bool hov = addZone(kind, ir, static_cast<int>(i));
-            bool sel = (static_cast<int>(i) == selected);
+            int value = values ? values[i] : static_cast<int>(i);
+            bool hov = addZone(kind, ir, value);
+            bool sel = (value == selected);
             if (sel) {
                 fillRR(rt, ir, 6.0f, theme::rgba(0.28f, 0.56f, 0.96f, 0.32f));
                 strokeRR(rt, ir, 6.0f, theme::rgba(0.45f, 0.72f, 1.00f, 0.42f), 0.75f);
@@ -222,8 +223,15 @@ void SettingsWindow::renderScene(
              theme::kTextPrimary, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     cy += 24.0f;
 
-    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Grok", "AG", "GPT", "Token"},
-                       static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode) + 9.0f;
+    static constexpr int kDisplayModeValues[] = {
+        static_cast<int>(HudDisplayMode::Both),
+        static_cast<int>(HudDisplayMode::AntigravityOnly),
+        static_cast<int>(HudDisplayMode::GptOnly),
+        static_cast<int>(HudDisplayMode::CursorOnly),
+        static_cast<int>(HudDisplayMode::TokensOnly),
+    };
+    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Gemini", "GPT", "Grok", "Token"},
+                       static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode, kDisplayModeValues) + 9.0f;
 
     cy = drawSegmented(cy, "窗口玻璃材质", {"液态亚克力", "云母玻璃", "纯透磨砂"},
                        static_cast<int>(s.glassMaterial), SettingsHitZone::Kind::GlassMaterial) + 9.0f;
@@ -287,49 +295,7 @@ void SettingsWindow::renderScene(
 
     y = card1.bottom + 10.0f;
 
-    // ---- CARD 2: Cursor · Grok Auth ----
-    D2D1_RECT_F card2 = D2D1::RectF(x0, y, x1, y + 100.0f);
-    fillRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.048f));
-    strokeRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
-
-    float c2y = card2.top + 10.0f;
-    BrandIcon::drawCursorBadge(rt, d2dFactory, D2D1::RectF(x0 + 12.0f, c2y + 1.0f, x0 + 28.0f, c2y + 17.0f));
-    drawText(rt, dw, "Grok Token（" + snap.cursorTokenSource + "）",
-             D2D1::RectF(x0 + 34.0f, c2y, x1 - 12.0f, c2y + 18.0f),
-             theme::kTextPrimary, 12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
-    c2y += 23.0f;
-
-    D2D1_RECT_F cEditR = D2D1::RectF(x0 + 12.0f, c2y, x1 - 12.0f, c2y + 26.0f);
-    fillRR(rt, cEditR, 7.0f, theme::rgba(0.04f, 0.05f, 0.09f, 0.85f));
-    strokeRR(rt, cEditR, 7.0f, theme::rgba(1, 1, 1, 0.16f), 0.85f);
-    if (outCursorEditRect) *outCursorEditRect = D2D1::RectF(cEditR.left + 6.0f, cEditR.top + 4.0f, cEditR.right - 6.0f, cEditR.bottom - 4.0f);
-    if (screenshotPlaceholders) {
-        drawText(rt, dw, "粘贴 Grok accessToken（可选，默认自动读取）",
-                 D2D1::RectF(cEditR.left + 8.0f, cEditR.top, cEditR.right - 8.0f, cEditR.bottom),
-                 theme::kTextMuted, 11.0f);
-    }
-    c2y += 32.0f;
-
-    D2D1_RECT_F saveTokR = D2D1::RectF(x0 + 12.0f, c2y, x0 + 116.0f, c2y + 24.0f);
-    bool hSaveTok = addZone(SettingsHitZone::Kind::SaveCursorToken, saveTokR);
-    fillRR(rt, saveTokR, 7.0f, theme::rgba(0.32f, 0.56f, 0.98f, hSaveTok ? 0.36f : 0.24f));
-    strokeRR(rt, saveTokR, 7.0f, theme::rgba(0.45f, 0.70f, 1.0f, 0.38f), 0.75f);
-    drawText(rt, dw, "加密保存 Token", saveTokR, theme::kTextPrimary, 11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
-
-    D2D1_RECT_F clrTokR = D2D1::RectF(x0 + 124.0f, c2y, x0 + 224.0f, c2y + 24.0f);
-    bool hClrTok = addZone(SettingsHitZone::Kind::ClearCursorToken, clrTokR);
-    fillRR(rt, clrTokR, 7.0f, theme::rgba(1, 1, 1, hClrTok ? 0.14f : 0.07f));
-    strokeRR(rt, clrTokR, 7.0f, theme::rgba(1, 1, 1, 0.11f), 0.75f);
-    drawText(rt, dw, "自动读取本地", clrTokR, theme::kTextPrimary, 11.0f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER);
-
-    if (!cursorMsg.empty()) {
-        drawText(rt, dw, cursorMsg, D2D1::RectF(x0 + 232.0f, c2y, x1 - 10.0f, c2y + 24.0f),
-                 theme::kGeminiEmerald, 10.4f);
-    }
-
-    y = card2.bottom + 10.0f;
-
-    // ---- CARD 3: Antigravity 2.0 Data Source ----
+    // ---- Gemini (Antigravity) data source ----
     D2D1_RECT_F card3 = D2D1::RectF(x0, y, x1, y + 120.0f);
     fillRR(rt, card3, 14.0f, theme::rgba(1, 1, 1, 0.048f));
     strokeRR(rt, card3, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
@@ -444,10 +410,52 @@ void SettingsWindow::renderScene(
                  theme::kTextMuted, 10.1f);
     }
 
+    y = card4.bottom + 10.0f;
+
+    // ---- Grok token ----
+    D2D1_RECT_F card2 = D2D1::RectF(x0, y, x1, y + 100.0f);
+    fillRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.048f));
+    strokeRR(rt, card2, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
+
+    float c2y = card2.top + 10.0f;
+    BrandIcon::drawCursorBadge(rt, d2dFactory, D2D1::RectF(x0 + 12.0f, c2y + 1.0f, x0 + 28.0f, c2y + 17.0f));
+    drawText(rt, dw, "Grok Token（" + snap.cursorTokenSource + "）",
+             D2D1::RectF(x0 + 34.0f, c2y, x1 - 12.0f, c2y + 18.0f),
+             theme::kTextPrimary, 12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    c2y += 23.0f;
+
+    D2D1_RECT_F cEditR = D2D1::RectF(x0 + 12.0f, c2y, x1 - 12.0f, c2y + 26.0f);
+    fillRR(rt, cEditR, 7.0f, theme::rgba(0.04f, 0.05f, 0.09f, 0.85f));
+    strokeRR(rt, cEditR, 7.0f, theme::rgba(1, 1, 1, 0.16f), 0.85f);
+    if (outCursorEditRect) *outCursorEditRect = D2D1::RectF(cEditR.left + 6.0f, cEditR.top + 4.0f, cEditR.right - 6.0f, cEditR.bottom - 4.0f);
+    if (screenshotPlaceholders) {
+        drawText(rt, dw, "粘贴 Grok accessToken（可选，默认自动读取）",
+                 D2D1::RectF(cEditR.left + 8.0f, cEditR.top, cEditR.right - 8.0f, cEditR.bottom),
+                 theme::kTextMuted, 11.0f);
+    }
+    c2y += 32.0f;
+
+    D2D1_RECT_F saveTokR = D2D1::RectF(x0 + 12.0f, c2y, x0 + 116.0f, c2y + 24.0f);
+    bool hSaveTok = addZone(SettingsHitZone::Kind::SaveCursorToken, saveTokR);
+    fillRR(rt, saveTokR, 7.0f, theme::rgba(0.32f, 0.56f, 0.98f, hSaveTok ? 0.36f : 0.24f));
+    strokeRR(rt, saveTokR, 7.0f, theme::rgba(0.45f, 0.70f, 1.0f, 0.38f), 0.75f);
+    drawText(rt, dw, "加密保存 Token", saveTokR, theme::kTextPrimary, 11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    D2D1_RECT_F clrTokR = D2D1::RectF(x0 + 124.0f, c2y, x0 + 224.0f, c2y + 24.0f);
+    bool hClrTok = addZone(SettingsHitZone::Kind::ClearCursorToken, clrTokR);
+    fillRR(rt, clrTokR, 7.0f, theme::rgba(1, 1, 1, hClrTok ? 0.14f : 0.07f));
+    strokeRR(rt, clrTokR, 7.0f, theme::rgba(1, 1, 1, 0.11f), 0.75f);
+    drawText(rt, dw, "自动读取本地", clrTokR, theme::kTextPrimary, 11.0f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    if (!cursorMsg.empty()) {
+        drawText(rt, dw, cursorMsg, D2D1::RectF(x0 + 232.0f, c2y, x1 - 10.0f, c2y + 24.0f),
+                 theme::kGeminiEmerald, 10.4f);
+    }
+
     // Footer privacy notice
     drawText(rt, dw,
              "所有凭据仅加密存于本机 Windows 凭据管理器 / DPAPI；本地数据库均以只读方式访问。",
-             D2D1::RectF(x0 + 2.0f, card4.bottom + 8.0f, x1 - 2.0f, kDipHeight - 8.0f),
+             D2D1::RectF(x0 + 2.0f, card2.bottom + 8.0f, x1 - 2.0f, kDipHeight - 8.0f),
              theme::kTextMuted, 10.0f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER, true);
 }
 

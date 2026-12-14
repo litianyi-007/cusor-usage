@@ -34,6 +34,17 @@ enum class PanelTab : int {
     Gpt = 3
 };
 
+// Visual order: 总览, Gemini, GPT, Grok. Enum values stay stable.
+inline int panelTabVisualSlot(PanelTab tab) {
+    switch (tab) {
+        case PanelTab::Overview: return 0;
+        case PanelTab::Antigravity: return 1;
+        case PanelTab::Gpt: return 2;
+        case PanelTab::Cursor: return 3;
+    }
+    return 0;
+}
+
 enum class HudDisplayMode : int {
     Both = 0,          // All active providers (Cursor + Antigravity + GPT)
     CursorOnly = 1,
