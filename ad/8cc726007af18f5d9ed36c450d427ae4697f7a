@@ -1,0 +1,35 @@
+Windows/src/Core/UsageModels.h
+  s_84d0540433ea8a::t_11dbfa88916dfe 37-47
+Windows/src/State/AppState.cpp
+  s_84d0540433ea8a::t_53768a8a359472 22,28-36
+  s_84d0540433ea8a::t_60c15db11ce818 59,61
+  s_84d0540433ea8a::t_2dcd4fe0bae336 82-86
+Windows/src/Tools/Screenshot.cpp
+  s_84d0540433ea8a::t_256a489473201c 124
+Windows/src/UI/FloatingHudWindow.cpp
+  s_486afd4015cf56::t_e558bc8e93701d 812,962-973,1064,1070,1107,1120,1122-1123,1127,1739-1740,1742,1746-1747,1750-1751,1753-1754,1839,2094-2098,2103-2105,2211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ad8cc726007af18f5d9ed36c450d427ae4697f7a",
+  "prompts": {},
+  "sessions": {
+    "s_486afd4015cf56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a215da-15ca-7850-8be6-546ce0c5d112",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    },
+    "s_84d0540433ea8a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b7951d11-72bd-4e64-8106-8368bcfc3ea8",
+        "model": "headless"
+      },
+      "human_author": "litianyi <litianyi@corp.netease.com>"
+    }
+  }
+}
