@@ -809,7 +809,7 @@ D2D1_SIZE_F FloatingHudWindow::measureDesiredDipSize(const UiSnapshot& snap, boo
                     w = 354.0f;
                 } else {
                     // Fixed token slot so the value sits next to the chevron.
-                    // 44 icon + 76 Gemini + 66 GPT + 54 Grok + 36 separators + slot + 42 chevron gutter.
+                    // 44 icon + 54 Grok + 76 Gemini + 66 GPT + 36 separators + slot + 42 chevron gutter.
                     float tokenSlot = 64.0f;
                     if (snap.settings.clickThrough) tokenSlot += 16.0f;
                     if (snap.agHistory && snap.agHistory->today(snap.settings.includeCliTokens).totalTokens() > 0 &&
@@ -921,6 +921,18 @@ void FloatingHudWindow::renderScene(
         bool showG = (snap.settings.displayMode == HudDisplayMode::GptOnly) ||
                      (snap.settings.displayMode == HudDisplayMode::Both && shouldShowCodexInOverview(snap));
 
+        if (showC) {
+            // Collapsed floating pill: strictly first-party Grok pool only (never third-party Other Models)
+            std::string cVal = snap.cursor
+                                   ? Formatting::percent0(opt.animCursorAuto)
+                                   : (snap.cursorPhase.isLoading() ? "…" : "--");
+            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 54.0f : 62.0f) : 78.0f;
+            drawSegment(x, segW, "Grok", cVal, opt.animCursorAuto, theme::kCursorBlue, snap.cursor.has_value());
+            x += segW + 5.0f;
+            drawSep(x);
+            x += 7.0f;
+        }
+
         if (showA) {
             // Collapsed floating pill: strictly first-party Gemini 5h/weekly only (never Claude/Opus)
             bool hasGemini = snap.agQuota && (snap.agQuota->geminiFiveHourUsed() || snap.agQuota->geminiWeeklyUsed());
@@ -954,18 +966,6 @@ void FloatingHudWindow::renderScene(
             D2D1_COLOR_F gDot = snap.codex ? gptRemainingColor(gRem) : theme::kGptGold;
             float segW = (snap.settings.displayMode == HudDisplayMode::GptOnly) ? 88.0f : 66.0f;
             drawSegment(x, segW, "GPT 余额", gVal, opt.animGptUsed, gDot, snap.codex.has_value());
-            x += segW + 5.0f;
-            drawSep(x);
-            x += 7.0f;
-        }
-
-        if (showC) {
-            // Collapsed floating pill: strictly first-party Grok pool only (never third-party Other Models)
-            std::string cVal = snap.cursor
-                                   ? Formatting::percent0(opt.animCursorAuto)
-                                   : (snap.cursorPhase.isLoading() ? "…" : "--");
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 54.0f : 62.0f) : 78.0f;
-            drawSegment(x, segW, "Grok", cVal, opt.animCursorAuto, theme::kCursorBlue, snap.cursor.has_value());
             x += segW + 5.0f;
             drawSep(x);
             x += 7.0f;
@@ -1067,7 +1067,7 @@ void FloatingHudWindow::renderScene(
     tagSt.size = 10.0f;
     tagSt.weight = DWRITE_FONT_WEIGHT_MEDIUM;
     tagSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
-    drawText(rt, dw, "Gemini · GPT · Grok", tagR, theme::kTextSecondary, tagSt);
+    drawText(rt, dw, "Grok · Gemini · GPT", tagR, theme::kTextSecondary, tagSt);
 
     TextStyle subSt;
     subSt.size = 10.8f;
@@ -1104,7 +1104,7 @@ void FloatingHudWindow::renderScene(
 
     y += 36.0f + 10.0f;
 
-    // ---- 2) ANIMATED SLIDING 4-TAB BAR (总览 / Gemini / GPT / Grok) ----
+    // ---- 2) ANIMATED SLIDING 4-TAB BAR (总览 / Grok / Gemini / GPT) ----
     D2D1_RECT_F tabBar = D2D1::RectF(cx0, y, cx1, y + 30.0f);
     fillRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.05f));
     strokeRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.075f), 0.75f);
@@ -1117,10 +1117,10 @@ void FloatingHudWindow::renderScene(
     fillRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.135f));
     strokeRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.16f), 0.75f);
 
-    const char* tabNames[4] = {"总览", "Gemini", "GPT", "Grok"};
+    const char* tabNames[4] = {"总览", "Grok", "Gemini", "GPT"};
     const HitZone::Kind tabKinds[4] = {
-        HitZone::Kind::TabOverview, HitZone::Kind::TabAntigravity,
-        HitZone::Kind::TabGpt, HitZone::Kind::TabCursor};
+        HitZone::Kind::TabOverview, HitZone::Kind::TabCursor,
+        HitZone::Kind::TabAntigravity, HitZone::Kind::TabGpt};
     for (int i = 0; i < 4; ++i) {
         D2D1_RECT_F tr = D2D1::RectF(cx0 + tabPad + i * tabW, y + tabPad, cx0 + tabPad + (i + 1) * tabW, y + 30.0f - tabPad);
         bool hov = addHit(tabKinds[i], tr);
@@ -1736,22 +1736,21 @@ void FloatingHudWindow::renderScene(
                 std::string totalText = any ? Formatting::tokens(sum) : "—";
 
                 float pw = (iw - 6.0f) / 2.0f;
-                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "Gemini", agText, theme::kGeminiEmerald);
-                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "GPT", gptText, theme::kGptMint);
-                iy += 50.0f;
                 drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "Grok", grokText, theme::kCursorBlue);
+                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "Gemini", agText, theme::kGeminiEmerald);
+                iy += 50.0f;
+                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "GPT", gptText, theme::kGptMint);
                 drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "合计", totalText, theme::kTextPrimary);
             }
             drawY += kUsageSummaryCardHeight + 9.0f;
-            float ch1 = drawAntigravityCard(drawY, false);
-            drawY += ch1;
+            float ch1 = drawCursorCard(drawY, false);
+            drawY += ch1 + 9.0f;
+            float ch2 = drawAntigravityCard(drawY, false);
+            drawY += ch2;
             if (shouldShowCodexInOverview(snap)) {
                 drawY += 9.0f;
-                float chGpt = drawCodexCard(drawY, false);
-                drawY += chGpt;
+                drawCodexCard(drawY, false);
             }
-            drawY += 9.0f;
-            drawCursorCard(drawY, false);
             break;
         }
         case PanelTab::Cursor:

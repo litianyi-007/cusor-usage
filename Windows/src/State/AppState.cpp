@@ -19,12 +19,6 @@ std::string accountFingerprint(const std::string& a, const std::string& b = {}) 
 } // namespace
 
 std::string UiSnapshot::headerSubtitle() const {
-    std::string out = "Antigravity 2.0";
-    if (codex) {
-        out += " · GPT " + codex->planDisplayName();
-    } else if (resolvedCodexAuthPath) {
-        out += " · GPT";
-    }
     std::string grok = "Grok";
     if (cursor) {
         if (cursor->planName && !cursor->planName->empty()) {
@@ -33,7 +27,12 @@ std::string UiSnapshot::headerSubtitle() const {
             grok = "Grok " + Formatting::capitalize(*cursor->membership);
         }
     }
-    out += " · " + grok;
+    std::string out = grok + " · Antigravity 2.0";
+    if (codex) {
+        out += " · GPT " + codex->planDisplayName();
+    } else if (resolvedCodexAuthPath) {
+        out += " · GPT";
+    }
     return out;
 }
 
@@ -56,9 +55,9 @@ std::string UiSnapshot::compactStatusSummary() const {
         case HudDisplayMode::Both:
         default: {
             std::string out;
-            if (aText) out += "Gemini " + *aText;
+            if (cText) out += "Grok " + *cText;
+            if (aText) { if (!out.empty()) out += " · "; out += "Gemini " + *aText; }
             if (gText) { if (!out.empty()) out += " · "; out += "GPT " + *gText; }
-            if (cText) { if (!out.empty()) out += " · "; out += "Grok " + *cText; }
             return out.empty() ? "GGUsage" : out;
         }
     }
@@ -66,6 +65,11 @@ std::string UiSnapshot::compactStatusSummary() const {
 
 std::wstring UiSnapshot::trayTooltip() const {
     std::string tip = "GGUsage";
+    if (cursor) {
+        if (auto c = cursor->compactPercentTitle()) {
+            tip += "\nGrok: " + *c;
+        }
+    }
     if (agQuota) {
         if (auto a = agQuota->compactPercentTitle()) {
             tip += "\nGemini (5h/周): " + *a;
@@ -77,11 +81,6 @@ std::wstring UiSnapshot::trayTooltip() const {
             if (codex->credits.unlimited) tip += " · Credits 无限";
             else if (codex->credits.hasCredits) tip += " · $" + codex->credits.balance;
             else if (codex->credits.resetCreditsAvailable > 0) tip += " · 重置×" + std::to_string(codex->credits.resetCreditsAvailable);
-        }
-    }
-    if (cursor) {
-        if (auto c = cursor->compactPercentTitle()) {
-            tip += "\nGrok: " + *c;
         }
     }
     if ((cursor && cursor->todayTokens) || agHistory || codexHistory) {

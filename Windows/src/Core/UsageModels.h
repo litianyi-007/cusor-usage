@@ -34,13 +34,13 @@ enum class PanelTab : int {
     Gpt = 3
 };
 
-// Visual order: 总览, Gemini, GPT, Grok. Enum values stay stable.
+// Visual order: 总览, Grok, Gemini, GPT. Enum values stay stable.
 inline int panelTabVisualSlot(PanelTab tab) {
     switch (tab) {
         case PanelTab::Overview: return 0;
-        case PanelTab::Antigravity: return 1;
-        case PanelTab::Gpt: return 2;
-        case PanelTab::Cursor: return 3;
+        case PanelTab::Cursor: return 1;
+        case PanelTab::Antigravity: return 2;
+        case PanelTab::Gpt: return 3;
     }
     return 0;
 }
