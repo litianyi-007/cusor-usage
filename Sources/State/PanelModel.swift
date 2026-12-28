@@ -12,6 +12,7 @@ final class PanelModel: ObservableObject {
     @Published var showSettings: Bool = false
     @Published var menuBarDisplayMode: MenuBarDisplayMode = .both
     @Published var includeCLITokens: Bool = true
+    @Published var agentOrder: AgentOrder = .default
 
     // MARK: - Cursor (Grok) 状态
 
@@ -48,6 +49,7 @@ final class PanelModel: ObservableObject {
         self.antigravityProvider = AntigravityProvider(store: store)
         self.menuBarDisplayMode = store.loadMenuBarDisplayMode()
         self.includeCLITokens = store.loadIncludeCLITokens()
+        self.agentOrder = store.loadAgentOrder()
         self.settingsAgyPath = store.loadCustomAgyPath() ?? ""
         self.resolvedAgyPath = antigravityProvider.resolvedCLIPath()
     }
@@ -57,16 +59,17 @@ final class PanelModel: ObservableObject {
     }
 
     var headerSubtitle: String {
-        var parts: [String] = []
+        var grok = "Grok (Cursor)"
         if let plan = cursorSnapshot?.planName ?? cursorSnapshot?.membership?.capitalized, !plan.isEmpty {
-            parts.append("Cursor \(plan)")
-        } else {
-            parts.append("Grok (Cursor)")
+            grok = "Cursor \(plan)"
         }
-        if let ver = antigravityQuota?.cliVersion, !ver.isEmpty {
-            parts.append("Antigravity 2.0")
-        } else {
-            parts.append("Antigravity 2.0")
+        var parts: [String] = []
+        for agent in agentOrder.macAgents {
+            switch agent {
+            case .grok: parts.append(grok)
+            case .gemini: parts.append("Antigravity 2.0")
+            case .gpt: break
+            }
         }
         return parts.joined(separator: " · ")
     }
@@ -262,16 +265,18 @@ final class PanelModel: ObservableObject {
         case .antigravityOnly:
             statusTitle = agyText ?? ""
         case .both:
-            switch (cursorText, agyText) {
-            case let (c?, a?):
-                statusTitle = "C \(c) · A \(a)"
-            case let (c?, nil):
-                statusTitle = c
-            case let (nil, a?):
-                statusTitle = "A \(a)"
-            case (nil, nil):
-                statusTitle = ""
+            var parts: [String] = []
+            for agent in agentOrder.macAgents {
+                switch agent {
+                case .grok:
+                    if let c = cursorText { parts.append("C \(c)") }
+                case .gemini:
+                    if let a = agyText { parts.append("A \(a)") }
+                case .gpt:
+                    break
+                }
             }
+            statusTitle = parts.joined(separator: " · ")
         }
     }
 
@@ -303,6 +308,18 @@ final class PanelModel: ObservableObject {
     func setIncludeCLITokens(_ include: Bool) {
         includeCLITokens = include
         store.saveIncludeCLITokens(include)
+    }
+
+    func setAgentOrder(_ order: AgentOrder) {
+        agentOrder = order
+        store.saveAgentOrder(order)
+        recomputeStatusTitle()
+    }
+
+    func moveAgent(at index: Int, delta: Int) {
+        var next = agentOrder
+        next.move(index: index, delta: delta)
+        setAgentOrder(next)
     }
 
     func saveManualCursorToken() {

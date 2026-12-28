@@ -51,9 +51,22 @@ bool probeIsolatedDpapiConfig() {
     AppSettings s;
     s.glassOpacity = 0.72f;
     s.refreshIntervalSec = 120;
+    s.agentOrder = parseAgentOrder("gpt,grok,gemini");
     bool sSaved = tempStore.saveSettings(s);
     auto sLoaded = tempStore.loadSettings();
-    bool sOk = sSaved && std::abs(sLoaded.glassOpacity - 0.72f) < 0.01f && sLoaded.refreshIntervalSec == 120;
+    bool sOk = sSaved && std::abs(sLoaded.glassOpacity - 0.72f) < 0.01f && sLoaded.refreshIntervalSec == 120
+        && serializeAgentOrder(sLoaded.agentOrder) == "gpt,grok,gemini"
+        && panelTabVisualSlot(PanelTab::Overview, sLoaded.agentOrder) == 0
+        && panelTabVisualSlot(PanelTab::Gpt, sLoaded.agentOrder) == 1
+        && panelTabVisualSlot(PanelTab::Cursor, sLoaded.agentOrder) == 2
+        && panelTabVisualSlot(PanelTab::Antigravity, sLoaded.agentOrder) == 3;
+
+    AppSettings defaults;
+    bool defaultSaved = tempStore.saveSettings(defaults);
+    auto defaultLoaded = tempStore.loadSettings();
+    bool defaultOk = defaultSaved && serializeAgentOrder(defaultLoaded.agentOrder) == "grok,gemini,gpt"
+        && serializeAgentOrder(parseAgentOrder("bogus")) == "grok,gemini,gpt";
+    sOk = sOk && defaultOk;
 
     SetEnvironmentVariableW(L"GGUSAGE_HOME", nullptr);
     DeleteFileW((tmpDir + L"\\config.json").c_str());

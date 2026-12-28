@@ -34,14 +34,142 @@ enum class PanelTab : int {
     Gpt = 3
 };
 
-// Visual order: 总览, Grok, Gemini, GPT. Enum values stay stable.
-inline int panelTabVisualSlot(PanelTab tab) {
-    switch (tab) {
-        case PanelTab::Overview: return 0;
-        case PanelTab::Cursor: return 1;
-        case PanelTab::Antigravity: return 2;
-        case PanelTab::Gpt: return 3;
+enum class AgentId : int {
+    Grok = 0,
+    Gemini = 1,
+    Gpt = 2
+};
+
+/// Permutation of Grok / Gemini / GPT. Default is Grok, then Gemini, then GPT.
+struct AgentOrder {
+    AgentId ids[3] = {AgentId::Grok, AgentId::Gemini, AgentId::Gpt};
+
+    bool isValid() const {
+        bool seen[3] = {};
+        for (AgentId id : ids) {
+            int i = static_cast<int>(id);
+            if (i < 0 || i > 2 || seen[i]) return false;
+            seen[i] = true;
+        }
+        return seen[0] && seen[1] && seen[2];
     }
+
+    int indexOf(AgentId id) const {
+        for (int i = 0; i < 3; ++i) {
+            if (ids[i] == id) return i;
+        }
+        return 0;
+    }
+
+    bool moveIndex(int index, int delta) {
+        int dest = index + delta;
+        if (index < 0 || index > 2 || dest < 0 || dest > 2) return false;
+        AgentId tmp = ids[index];
+        ids[index] = ids[dest];
+        ids[dest] = tmp;
+        return true;
+    }
+};
+
+inline const char* agentIdKey(AgentId id) {
+    switch (id) {
+        case AgentId::Grok: return "grok";
+        case AgentId::Gemini: return "gemini";
+        case AgentId::Gpt: return "gpt";
+    }
+    return "grok";
+}
+
+inline const char* agentDisplayName(AgentId id) {
+    switch (id) {
+        case AgentId::Grok: return "Grok";
+        case AgentId::Gemini: return "Gemini";
+        case AgentId::Gpt: return "GPT";
+    }
+    return "Grok";
+}
+
+inline std::optional<AgentId> parseAgentId(const std::string& raw) {
+    if (raw == "grok") return AgentId::Grok;
+    if (raw == "gemini") return AgentId::Gemini;
+    if (raw == "gpt") return AgentId::Gpt;
+    return std::nullopt;
+}
+
+inline AgentOrder parseAgentOrder(const std::string& raw) {
+    AgentOrder order;
+    AgentId parsed[3]{};
+    int count = 0;
+    std::string token;
+    auto flush = [&]() {
+        if (token.empty() || count >= 3) {
+            token.clear();
+            return;
+        }
+        if (auto id = parseAgentId(token)) {
+            parsed[count++] = *id;
+        } else {
+            count = 99;
+        }
+        token.clear();
+    };
+    for (char c : raw) {
+        if (c == ',' || c == ' ' || c == ';' || c == '|') {
+            flush();
+        } else if (c >= 'A' && c <= 'Z') {
+            token.push_back(static_cast<char>(c - 'A' + 'a'));
+        } else {
+            token.push_back(c);
+        }
+    }
+    flush();
+    if (count == 3) {
+        order.ids[0] = parsed[0];
+        order.ids[1] = parsed[1];
+        order.ids[2] = parsed[2];
+        if (order.isValid()) return order;
+    }
+    return AgentOrder{};
+}
+
+inline AgentOrder normalizedAgentOrder(const AgentOrder& order) {
+    return order.isValid() ? order : AgentOrder{};
+}
+
+inline std::string serializeAgentOrder(const AgentOrder& order) {
+    const AgentOrder use = normalizedAgentOrder(order);
+    return std::string(agentIdKey(use.ids[0])) + "," + agentIdKey(use.ids[1]) + "," + agentIdKey(use.ids[2]);
+}
+
+inline std::string agentOrderJoined(const AgentOrder& order, const char* sep = " · ") {
+    const AgentOrder use = normalizedAgentOrder(order);
+    return std::string(agentDisplayName(use.ids[0])) + sep + agentDisplayName(use.ids[1]) + sep + agentDisplayName(use.ids[2]);
+}
+
+inline PanelTab panelTabForAgent(AgentId id) {
+    switch (id) {
+        case AgentId::Grok: return PanelTab::Cursor;
+        case AgentId::Gemini: return PanelTab::Antigravity;
+        case AgentId::Gpt: return PanelTab::Gpt;
+    }
+    return PanelTab::Cursor;
+}
+
+inline std::optional<AgentId> agentForPanelTab(PanelTab tab) {
+    switch (tab) {
+        case PanelTab::Cursor: return AgentId::Grok;
+        case PanelTab::Antigravity: return AgentId::Gemini;
+        case PanelTab::Gpt: return AgentId::Gpt;
+        case PanelTab::Overview: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// Visual order: 总览 first, then the three agents in the saved order. Enum values stay stable.
+inline int panelTabVisualSlot(PanelTab tab, const AgentOrder& order = AgentOrder{}) {
+    if (tab == PanelTab::Overview) return 0;
+    const AgentOrder use = normalizedAgentOrder(order);
+    if (auto id = agentForPanelTab(tab)) return 1 + use.indexOf(*id);
     return 0;
 }
 
@@ -52,6 +180,15 @@ enum class HudDisplayMode : int {
     GptOnly = 3,
     TokensOnly = 4
 };
+
+inline HudDisplayMode displayModeForAgent(AgentId id) {
+    switch (id) {
+        case AgentId::Grok: return HudDisplayMode::CursorOnly;
+        case AgentId::Gemini: return HudDisplayMode::AntigravityOnly;
+        case AgentId::Gpt: return HudDisplayMode::GptOnly;
+    }
+    return HudDisplayMode::CursorOnly;
+}
 
 inline bool countGrokToday(HudDisplayMode mode) {
     return mode == HudDisplayMode::Both || mode == HudDisplayMode::TokensOnly || mode == HudDisplayMode::CursorOnly;
@@ -94,6 +231,8 @@ struct AppSettings {
 
     std::string customAgyPath;
     std::string customCodexPath;
+
+    AgentOrder agentOrder{};
 
     // Saved floating window anchor position (screen physical pixels; optional)
     bool hasSavedPosition = false;

@@ -226,4 +226,12 @@ final class KeychainStore {
     func saveIncludeCLITokens(_ include: Bool) {
         _ = saveValue(include ? "true" : "false", forKey: "includeAntigravityCLITokens")
     }
+
+    func loadAgentOrder() -> AgentOrder {
+        AgentOrder.parse(loadValue(forKey: "agentOrder"))
+    }
+
+    func saveAgentOrder(_ order: AgentOrder) {
+        _ = saveValue(order.serialized, forKey: "agentOrder")
+    }
 }

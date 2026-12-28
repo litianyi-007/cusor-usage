@@ -185,7 +185,12 @@ enum SelfCheck {
         let saved = tempStore.saveCursorTokenToFile(probe)
         let loaded = tempStore.loadCursorTokenFromFile() == probe
         let cleared = tempStore.clearCursorTokenFromFile()
-        return saved && loaded && cleared
+        let defaultOrder = tempStore.loadAgentOrder() == .default
+        tempStore.saveAgentOrder(AgentOrder.parse("gpt,gemini,grok"))
+        let customOrder = tempStore.loadAgentOrder().serialized == "gpt,gemini,grok"
+            && tempStore.loadAgentOrder().orderedPanelTabs == [.overview, .antigravity, .cursor]
+        let invalidFallsBack = AgentOrder.parse("grok,grok,gpt") == .default
+        return saved && loaded && cleared && defaultOrder && customOrder && invalidFallsBack
     }
 
     private static func runAsync(

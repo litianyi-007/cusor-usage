@@ -90,7 +90,7 @@ enum Screenshot {
             ok = render(
                 view: UsagePanelView(model: model, imitationBackdrop: true),
                 to: outDir.appendingPathComponent("panel-settings.png"),
-                size: CGSize(width: 820, height: 1060)
+                size: CGSize(width: 820, height: 1280)
             ) && ok
         }
 

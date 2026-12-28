@@ -27,11 +27,26 @@ std::string UiSnapshot::headerSubtitle() const {
             grok = "Grok " + Formatting::capitalize(*cursor->membership);
         }
     }
-    std::string out = grok + " · Antigravity 2.0";
+    std::string gpt;
     if (codex) {
-        out += " · GPT " + codex->planDisplayName();
+        gpt = "GPT " + codex->planDisplayName();
     } else if (resolvedCodexAuthPath) {
-        out += " · GPT";
+        gpt = "GPT";
+    }
+
+    const AgentOrder order = normalizedAgentOrder(settings.agentOrder);
+    std::string out;
+    auto append = [&](const std::string& part) {
+        if (part.empty()) return;
+        if (!out.empty()) out += " · ";
+        out += part;
+    };
+    for (AgentId id : order.ids) {
+        switch (id) {
+            case AgentId::Grok: append(grok); break;
+            case AgentId::Gemini: append("Antigravity 2.0"); break;
+            case AgentId::Gpt: append(gpt); break;
+        }
     }
     return out;
 }
@@ -55,9 +70,19 @@ std::string UiSnapshot::compactStatusSummary() const {
         case HudDisplayMode::Both:
         default: {
             std::string out;
-            if (cText) out += "Grok " + *cText;
-            if (aText) { if (!out.empty()) out += " · "; out += "Gemini " + *aText; }
-            if (gText) { if (!out.empty()) out += " · "; out += "GPT " + *gText; }
+            const AgentOrder order = normalizedAgentOrder(settings.agentOrder);
+            for (AgentId id : order.ids) {
+                std::optional<std::string> text;
+                const char* name = agentDisplayName(id);
+                switch (id) {
+                    case AgentId::Grok: text = cText; break;
+                    case AgentId::Gemini: text = aText; break;
+                    case AgentId::Gpt: text = gText; break;
+                }
+                if (!text) continue;
+                if (!out.empty()) out += " · ";
+                out += std::string(name) + " " + *text;
+            }
             return out.empty() ? "GGUsage" : out;
         }
     }
@@ -65,22 +90,33 @@ std::string UiSnapshot::compactStatusSummary() const {
 
 std::wstring UiSnapshot::trayTooltip() const {
     std::string tip = "GGUsage";
-    if (cursor) {
-        if (auto c = cursor->compactPercentTitle()) {
-            tip += "\nGrok: " + *c;
-        }
-    }
-    if (agQuota) {
-        if (auto a = agQuota->compactPercentTitle()) {
-            tip += "\nGemini (5h/周): " + *a;
-        }
-    }
-    if (codex) {
-        if (auto g = codex->compactRemainingTitle()) {
-            tip += "\nGPT 余额: " + *g;
-            if (codex->credits.unlimited) tip += " · Credits 无限";
-            else if (codex->credits.hasCredits) tip += " · $" + codex->credits.balance;
-            else if (codex->credits.resetCreditsAvailable > 0) tip += " · 重置×" + std::to_string(codex->credits.resetCreditsAvailable);
+    const AgentOrder order = normalizedAgentOrder(settings.agentOrder);
+    for (AgentId id : order.ids) {
+        switch (id) {
+            case AgentId::Grok:
+                if (cursor) {
+                    if (auto c = cursor->compactPercentTitle()) {
+                        tip += "\nGrok: " + *c;
+                    }
+                }
+                break;
+            case AgentId::Gemini:
+                if (agQuota) {
+                    if (auto a = agQuota->compactPercentTitle()) {
+                        tip += "\nGemini (5h/周): " + *a;
+                    }
+                }
+                break;
+            case AgentId::Gpt:
+                if (codex) {
+                    if (auto g = codex->compactRemainingTitle()) {
+                        tip += "\nGPT 余额: " + *g;
+                        if (codex->credits.unlimited) tip += " · Credits 无限";
+                        else if (codex->credits.hasCredits) tip += " · $" + codex->credits.balance;
+                        else if (codex->credits.resetCreditsAvailable > 0) tip += " · 重置×" + std::to_string(codex->credits.resetCreditsAvailable);
+                    }
+                }
+                break;
         }
     }
     if ((cursor && cursor->todayTokens) || agHistory || codexHistory) {
