@@ -920,55 +920,57 @@ void FloatingHudWindow::renderScene(
         bool showA = (snap.settings.displayMode == HudDisplayMode::Both || snap.settings.displayMode == HudDisplayMode::AntigravityOnly);
         bool showG = (snap.settings.displayMode == HudDisplayMode::GptOnly) ||
                      (snap.settings.displayMode == HudDisplayMode::Both && shouldShowCodexInOverview(snap));
+        const AgentOrder pillOrder = normalizedAgentOrder(snap.settings.agentOrder);
 
-        if (showC) {
-            // Collapsed floating pill: strictly first-party Grok pool only (never third-party Other Models)
-            std::string cVal = snap.cursor
-                                   ? Formatting::percent0(opt.animCursorAuto)
-                                   : (snap.cursorPhase.isLoading() ? "…" : "--");
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 54.0f : 62.0f) : 78.0f;
-            drawSegment(x, segW, "Grok", cVal, opt.animCursorAuto, theme::kCursorBlue, snap.cursor.has_value());
-            x += segW + 5.0f;
-            drawSep(x);
-            x += 7.0f;
-        }
-
-        if (showA) {
-            // Collapsed floating pill: strictly first-party Gemini 5h/weekly only (never Claude/Opus)
-            bool hasGemini = snap.agQuota && (snap.agQuota->geminiFiveHourUsed() || snap.agQuota->geminiWeeklyUsed());
-            std::string aVal;
-            if (hasGemini) {
-                aVal = Formatting::percent0(opt.animAg5h) + "/" + Formatting::percent0(opt.animAgWeekly);
-            } else {
-                aVal = snap.antigravityPhase.isLoading() ? "…" : "--";
-            }
-            double aMax = std::max(opt.animAg5h, opt.animAgWeekly);
-            float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 76.0f : 78.0f) : 88.0f;
-            drawSegment(x, segW, "Gemini 5h/周", aVal, aMax, theme::kGeminiEmerald, hasGemini);
-            x += segW + 5.0f;
-            drawSep(x);
-            x += 7.0f;
-        }
-
-        if (showG) {
-            double gRem = Formatting::clampPercent(100.0 - opt.animGptUsed);
-            std::string gVal;
-            if (snap.codex && snap.codex->primaryWindow) {
-                if (snap.codex->secondaryWindow) {
-                    double sRem = Formatting::clampPercent(100.0 - opt.animGptSecondaryUsed);
-                    gVal = "余" + Formatting::percent0(gRem) + "/" + Formatting::percent0(sRem);
+        auto drawAgentSegment = [&](AgentId id) {
+            if (id == AgentId::Grok && showC) {
+                // Collapsed floating pill: strictly first-party Grok pool only (never third-party Other Models)
+                std::string cVal = snap.cursor
+                                       ? Formatting::percent0(opt.animCursorAuto)
+                                       : (snap.cursorPhase.isLoading() ? "…" : "--");
+                float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 54.0f : 62.0f) : 78.0f;
+                drawSegment(x, segW, "Grok", cVal, opt.animCursorAuto, theme::kCursorBlue, snap.cursor.has_value());
+                x += segW + 5.0f;
+                drawSep(x);
+                x += 7.0f;
+            } else if (id == AgentId::Gemini && showA) {
+                // Collapsed floating pill: strictly first-party Gemini 5h/weekly only (never Claude/Opus)
+                bool hasGemini = snap.agQuota && (snap.agQuota->geminiFiveHourUsed() || snap.agQuota->geminiWeeklyUsed());
+                std::string aVal;
+                if (hasGemini) {
+                    aVal = Formatting::percent0(opt.animAg5h) + "/" + Formatting::percent0(opt.animAgWeekly);
                 } else {
-                    gVal = "余" + Formatting::percent0(gRem);
+                    aVal = snap.antigravityPhase.isLoading() ? "…" : "--";
                 }
-            } else {
-                gVal = snap.codexPhase.isLoading() ? "…" : "--";
+                double aMax = std::max(opt.animAg5h, opt.animAgWeekly);
+                float segW = (snap.settings.displayMode == HudDisplayMode::Both) ? (showG ? 76.0f : 78.0f) : 88.0f;
+                drawSegment(x, segW, "Gemini 5h/周", aVal, aMax, theme::kGeminiEmerald, hasGemini);
+                x += segW + 5.0f;
+                drawSep(x);
+                x += 7.0f;
+            } else if (id == AgentId::Gpt && showG) {
+                double gRem = Formatting::clampPercent(100.0 - opt.animGptUsed);
+                std::string gVal;
+                if (snap.codex && snap.codex->primaryWindow) {
+                    if (snap.codex->secondaryWindow) {
+                        double sRem = Formatting::clampPercent(100.0 - opt.animGptSecondaryUsed);
+                        gVal = "余" + Formatting::percent0(gRem) + "/" + Formatting::percent0(sRem);
+                    } else {
+                        gVal = "余" + Formatting::percent0(gRem);
+                    }
+                } else {
+                    gVal = snap.codexPhase.isLoading() ? "…" : "--";
+                }
+                D2D1_COLOR_F gDot = snap.codex ? gptRemainingColor(gRem) : theme::kGptGold;
+                float segW = (snap.settings.displayMode == HudDisplayMode::GptOnly) ? 88.0f : 66.0f;
+                drawSegment(x, segW, "GPT 余额", gVal, opt.animGptUsed, gDot, snap.codex.has_value());
+                x += segW + 5.0f;
+                drawSep(x);
+                x += 7.0f;
             }
-            D2D1_COLOR_F gDot = snap.codex ? gptRemainingColor(gRem) : theme::kGptGold;
-            float segW = (snap.settings.displayMode == HudDisplayMode::GptOnly) ? 88.0f : 66.0f;
-            drawSegment(x, segW, "GPT 余额", gVal, opt.animGptUsed, gDot, snap.codex.has_value());
-            x += segW + 5.0f;
-            drawSep(x);
-            x += 7.0f;
+        };
+        for (AgentId id : pillOrder.ids) {
+            drawAgentSegment(id);
         }
 
         // Token consumption telemetry + mini sparkline!
@@ -1067,7 +1069,7 @@ void FloatingHudWindow::renderScene(
     tagSt.size = 10.0f;
     tagSt.weight = DWRITE_FONT_WEIGHT_MEDIUM;
     tagSt.align = DWRITE_TEXT_ALIGNMENT_CENTER;
-    drawText(rt, dw, "Grok · Gemini · GPT", tagR, theme::kTextSecondary, tagSt);
+    drawText(rt, dw, agentOrderJoined(snap.settings.agentOrder), tagR, theme::kTextSecondary, tagSt);
 
     TextStyle subSt;
     subSt.size = 10.8f;
@@ -1104,7 +1106,7 @@ void FloatingHudWindow::renderScene(
 
     y += 36.0f + 10.0f;
 
-    // ---- 2) ANIMATED SLIDING 4-TAB BAR (总览 / Grok / Gemini / GPT) ----
+    // ---- 2) ANIMATED SLIDING 4-TAB BAR (总览 first, then agents in saved order) ----
     D2D1_RECT_F tabBar = D2D1::RectF(cx0, y, cx1, y + 30.0f);
     fillRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.05f));
     strokeRounded(rt, tabBar, 10.0f, theme::rgba(1, 1, 1, 0.075f), 0.75f);
@@ -1117,14 +1119,24 @@ void FloatingHudWindow::renderScene(
     fillRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.135f));
     strokeRounded(rt, activePill, 8.0f, theme::rgba(1, 1, 1, 0.16f), 0.75f);
 
-    const char* tabNames[4] = {"总览", "Grok", "Gemini", "GPT"};
+    const AgentOrder tabOrder = normalizedAgentOrder(snap.settings.agentOrder);
+    auto tabKindForAgent = [](AgentId id) {
+        switch (id) {
+            case AgentId::Grok: return HitZone::Kind::TabCursor;
+            case AgentId::Gemini: return HitZone::Kind::TabAntigravity;
+            case AgentId::Gpt: return HitZone::Kind::TabGpt;
+        }
+        return HitZone::Kind::TabCursor;
+    };
+    const char* tabNames[4] = {"总览", agentDisplayName(tabOrder.ids[0]), agentDisplayName(tabOrder.ids[1]),
+                               agentDisplayName(tabOrder.ids[2])};
     const HitZone::Kind tabKinds[4] = {
-        HitZone::Kind::TabOverview, HitZone::Kind::TabCursor,
-        HitZone::Kind::TabAntigravity, HitZone::Kind::TabGpt};
+        HitZone::Kind::TabOverview, tabKindForAgent(tabOrder.ids[0]),
+        tabKindForAgent(tabOrder.ids[1]), tabKindForAgent(tabOrder.ids[2])};
     for (int i = 0; i < 4; ++i) {
         D2D1_RECT_F tr = D2D1::RectF(cx0 + tabPad + i * tabW, y + tabPad, cx0 + tabPad + (i + 1) * tabW, y + 30.0f - tabPad);
         bool hov = addHit(tabKinds[i], tr);
-        bool sel = (panelTabVisualSlot(snap.activeTab) == i);
+        bool sel = (panelTabVisualSlot(snap.activeTab, tabOrder) == i);
         if (hov && !sel) {
             fillRounded(rt, tr, 8.0f, theme::rgba(1, 1, 1, 0.045f));
         }
@@ -1736,20 +1748,40 @@ void FloatingHudWindow::renderScene(
                 std::string totalText = any ? Formatting::tokens(sum) : "—";
 
                 float pw = (iw - 6.0f) / 2.0f;
-                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "Grok", grokText, theme::kCursorBlue);
-                drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "Gemini", agText, theme::kGeminiEmerald);
+                const AgentOrder overviewOrder = normalizedAgentOrder(snap.settings.agentOrder);
+                auto pillForAgent = [&](AgentId id, D2D1_RECT_F rect) {
+                    switch (id) {
+                        case AgentId::Grok:
+                            drawMetricPill(rt, dw, rect, "Grok", grokText, theme::kCursorBlue);
+                            break;
+                        case AgentId::Gemini:
+                            drawMetricPill(rt, dw, rect, "Gemini", agText, theme::kGeminiEmerald);
+                            break;
+                        case AgentId::Gpt:
+                            drawMetricPill(rt, dw, rect, "GPT", gptText, theme::kGptMint);
+                            break;
+                    }
+                };
+                pillForAgent(overviewOrder.ids[0], D2D1::RectF(ix, iy, ix + pw, iy + 44.0f));
+                pillForAgent(overviewOrder.ids[1], D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f));
                 iy += 50.0f;
-                drawMetricPill(rt, dw, D2D1::RectF(ix, iy, ix + pw, iy + 44.0f), "GPT", gptText, theme::kGptMint);
+                pillForAgent(overviewOrder.ids[2], D2D1::RectF(ix, iy, ix + pw, iy + 44.0f));
                 drawMetricPill(rt, dw, D2D1::RectF(ix + pw + 6.0f, iy, ix + iw, iy + 44.0f), "合计", totalText, theme::kTextPrimary);
             }
             drawY += kUsageSummaryCardHeight + 9.0f;
-            float ch1 = drawCursorCard(drawY, false);
-            drawY += ch1 + 9.0f;
-            float ch2 = drawAntigravityCard(drawY, false);
-            drawY += ch2;
-            if (shouldShowCodexInOverview(snap)) {
-                drawY += 9.0f;
-                drawCodexCard(drawY, false);
+            const AgentOrder cardOrder = normalizedAgentOrder(snap.settings.agentOrder);
+            bool drewCard = false;
+            for (AgentId id : cardOrder.ids) {
+                if (id == AgentId::Gpt && !shouldShowCodexInOverview(snap)) continue;
+                if (drewCard) drawY += 9.0f;
+                if (id == AgentId::Grok) {
+                    drawY += drawCursorCard(drawY, false);
+                } else if (id == AgentId::Gemini) {
+                    drawY += drawAntigravityCard(drawY, false);
+                } else {
+                    drawY += drawCodexCard(drawY, false);
+                }
+                drewCard = true;
             }
             break;
         }
@@ -1835,7 +1867,7 @@ FloatingHudWindow::FloatingHudWindow(AppState& state, Callbacks callbacks)
     dipHeight_ = sz.height;
     widthSpring_.snap(dipWidth_);
     heightSpring_.snap(dipHeight_);
-    tabSpring_.snap(static_cast<float>(panelTabVisualSlot(snap_.activeTab)));
+    tabSpring_.snap(static_cast<float>(panelTabVisualSlot(snap_.activeTab, snap_.settings.agentOrder)));
 }
 
 FloatingHudWindow::~FloatingHudWindow() {
@@ -2207,7 +2239,7 @@ void FloatingHudWindow::onStateUpdated(bool tokenPulse) {
 
 void FloatingHudWindow::syncTargetsFromSnapshot(bool instant) {
     bool eco = instant || (snap_.settings.animationQuality == AnimationQuality::Eco);
-    tabSpring_.setTarget(static_cast<float>(panelTabVisualSlot(snap_.activeTab)), eco);
+    tabSpring_.setTarget(static_cast<float>(panelTabVisualSlot(snap_.activeTab, snap_.settings.agentOrder)), eco);
 
     if (snap_.cursor) {
         rollCursorAuto_.setTarget(snap_.cursor->autoPercent().value_or(0.0), eco);

@@ -242,6 +242,7 @@ AppSettings ConfigStore::loadSettings() const {
     if (auto v = root.getBool("includeCliTokens")) s.includeCliTokens = *v;
     if (auto v = root.getString("agyCLIPath")) s.customAgyPath = *v;
     if (auto v = root.getString("codexHomePath")) s.customCodexPath = *v;
+    if (auto v = root.getString("agentOrder")) s.agentOrder = parseAgentOrder(*v);
     if (auto hasPos = root.getBool("hasSavedPosition"); hasPos && *hasPos) {
         if (auto sx = root.getInt("savedX"), sy = root.getInt("savedY"); sx && sy) {
             s.hasSavedPosition = true;
@@ -279,6 +280,7 @@ bool ConfigStore::saveSettings(const AppSettings& s) const {
     } else {
         obj->erase("codexHomePath");
     }
+    (*obj)["agentOrder"] = JsonValue(serializeAgentOrder(s.agentOrder));
     (*obj)["hasSavedPosition"] = JsonValue(s.hasSavedPosition);
     (*obj)["savedX"] = JsonValue(s.savedX);
     (*obj)["savedY"] = JsonValue(s.savedY);

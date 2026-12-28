@@ -54,11 +54,11 @@ struct UsagePanelView: View {
         }
     }
 
-    // MARK: - 页签切换（总览 / Cursor / Antigravity）
+    // MARK: - 页签切换（总览 first，随后按保存的 Agent 顺序）
 
     private var tabSwitcher: some View {
         HStack(spacing: 4) {
-            ForEach(PanelTab.allCases) { tab in
+            ForEach(model.agentOrder.orderedPanelTabs) { tab in
                 let isSelected = model.activeTab == tab
                 Button {
                     withAnimation(.easeInOut(duration: 0.14)) {
@@ -97,8 +97,16 @@ struct UsagePanelView: View {
         switch model.activeTab {
         case .overview:
             VStack(alignment: .leading, spacing: 9) {
-                CursorSectionView(model: model, detailed: false)
-                AntigravitySectionView(model: model, detailed: false)
+                ForEach(model.agentOrder.macAgents) { agent in
+                    switch agent {
+                    case .grok:
+                        CursorSectionView(model: model, detailed: false)
+                    case .gemini:
+                        AntigravitySectionView(model: model, detailed: false)
+                    case .gpt:
+                        EmptyView()
+                    }
+                }
             }
         case .cursor:
             CursorSectionView(model: model, detailed: true)

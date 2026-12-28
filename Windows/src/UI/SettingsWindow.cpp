@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace gg {
 
@@ -214,7 +216,7 @@ void SettingsWindow::renderScene(
     };
 
     // ---- CARD 1: Floating HUD & Visuals ----
-    D2D1_RECT_F card1 = D2D1::RectF(x0, y, x1, y + 388.0f);
+    D2D1_RECT_F card1 = D2D1::RectF(x0, y, x1, y + 506.0f);
     fillRR(rt, card1, 14.0f, theme::rgba(1, 1, 1, 0.048f));
     strokeRR(rt, card1, 14.0f, theme::rgba(1, 1, 1, 0.09f), 0.85f);
 
@@ -223,15 +225,46 @@ void SettingsWindow::renderScene(
              theme::kTextPrimary, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     cy += 24.0f;
 
-    static constexpr int kDisplayModeValues[] = {
-        static_cast<int>(HudDisplayMode::Both),
-        static_cast<int>(HudDisplayMode::CursorOnly),
-        static_cast<int>(HudDisplayMode::AntigravityOnly),
-        static_cast<int>(HudDisplayMode::GptOnly),
+    const AgentOrder settingsOrder = normalizedAgentOrder(s.agentOrder);
+    std::vector<std::string> displayModeLabels = {"全部"};
+    int displayModeValues[5] = {
+        static_cast<int>(HudDisplayMode::Both), 0, 0, 0,
         static_cast<int>(HudDisplayMode::TokensOnly),
     };
-    cy = drawSegmented(cy, "悬浮胶囊显示", {"全部", "Grok", "Gemini", "GPT", "Token"},
-                       static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode, kDisplayModeValues) + 9.0f;
+    for (int i = 0; i < 3; ++i) {
+        displayModeLabels.push_back(agentDisplayName(settingsOrder.ids[i]));
+        displayModeValues[i + 1] = static_cast<int>(displayModeForAgent(settingsOrder.ids[i]));
+    }
+    displayModeLabels.push_back("Token");
+    cy = drawSegmented(cy, "悬浮胶囊显示", displayModeLabels,
+                       static_cast<int>(s.displayMode), SettingsHitZone::Kind::DisplayMode, displayModeValues) + 9.0f;
+
+    drawText(rt, dw, "Agent 显示顺序", D2D1::RectF(x0 + 12.0f, cy, x1 - 12.0f, cy + 15.0f),
+             theme::kTextSecondary, 10.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    cy += 18.0f;
+    for (int i = 0; i < 3; ++i) {
+        D2D1_RECT_F row = D2D1::RectF(x0 + 12.0f, cy, x1 - 12.0f, cy + 26.0f);
+        fillRR(rt, row, 8.0f, theme::rgba(1, 1, 1, 0.042f));
+        strokeRR(rt, row, 8.0f, theme::rgba(1, 1, 1, 0.07f), 0.75f);
+        drawText(rt, dw, std::to_string(i + 1) + "  " + agentDisplayName(settingsOrder.ids[i]),
+                 D2D1::RectF(row.left + 9.0f, row.top, row.right - 72.0f, row.bottom),
+                 theme::kTextPrimary, 11.4f, DWRITE_FONT_WEIGHT_REGULAR);
+
+        D2D1_RECT_F upR = D2D1::RectF(row.right - 64.0f, row.top + 3.0f, row.right - 36.0f, row.bottom - 3.0f);
+        D2D1_RECT_F downR = D2D1::RectF(row.right - 32.0f, row.top + 3.0f, row.right - 4.0f, row.bottom - 3.0f);
+        bool canUp = i > 0;
+        bool canDown = i < 2;
+        bool hovUp = canUp && addZone(SettingsHitZone::Kind::AgentOrderUp, upR, i);
+        bool hovDown = canDown && addZone(SettingsHitZone::Kind::AgentOrderDown, downR, i);
+        fillRR(rt, upR, 6.0f, theme::rgba(1, 1, 1, canUp ? (hovUp ? 0.16f : 0.07f) : 0.03f));
+        fillRR(rt, downR, 6.0f, theme::rgba(1, 1, 1, canDown ? (hovDown ? 0.16f : 0.07f) : 0.03f));
+        drawText(rt, dw, "↑", upR, canUp ? theme::kTextPrimary : theme::kTextMuted, 12.0f,
+                 DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+        drawText(rt, dw, "↓", downR, canDown ? theme::kTextPrimary : theme::kTextMuted, 12.0f,
+                 DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+        cy += 28.0f;
+    }
+    cy += 9.0f;
 
     cy = drawSegmented(cy, "窗口玻璃材质", {"液态亚克力", "云母玻璃", "纯透磨砂"},
                        static_cast<int>(s.glassMaterial), SettingsHitZone::Kind::GlassMaterial) + 9.0f;
@@ -293,7 +326,28 @@ void SettingsWindow::renderScene(
         drawToggleSwitch(rt, dw, tr, toggles[i].title, toggles[i].val, hov);
     }
 
-    y = card1.bottom + 10.0f;
+    float grokCardY = card1.bottom + 10.0f;
+    float geminiCardY = grokCardY;
+    float gptCardY = grokCardY;
+    float cardsCursor = card1.bottom + 10.0f;
+    for (int i = 0; i < 3; ++i) {
+        switch (settingsOrder.ids[i]) {
+            case AgentId::Grok:
+                grokCardY = cardsCursor;
+                cardsCursor += 100.0f + 10.0f;
+                break;
+            case AgentId::Gemini:
+                geminiCardY = cardsCursor;
+                cardsCursor += 120.0f + 10.0f;
+                break;
+            case AgentId::Gpt:
+                gptCardY = cardsCursor;
+                cardsCursor += 90.0f + 10.0f;
+                break;
+        }
+    }
+    float lastCardBottom = cardsCursor - 10.0f;
+    y = grokCardY;
 
     // ---- Grok token ----
     D2D1_RECT_F card2 = D2D1::RectF(x0, y, x1, y + 100.0f);
@@ -335,7 +389,7 @@ void SettingsWindow::renderScene(
                  theme::kGeminiEmerald, 10.4f);
     }
 
-    y = card2.bottom + 10.0f;
+    y = geminiCardY;
 
     // ---- Gemini (Antigravity) data source ----
     D2D1_RECT_F card3 = D2D1::RectF(x0, y, x1, y + 120.0f);
@@ -394,7 +448,7 @@ void SettingsWindow::renderScene(
                  theme::kGeminiEmerald, 10.4f);
     }
 
-    y = card3.bottom + 10.0f;
+    y = gptCardY;
 
     // ---- CARD 4: GPT · Codex Data Source ----
     D2D1_RECT_F card4 = D2D1::RectF(x0, y, x1, y + 90.0f);
@@ -455,7 +509,7 @@ void SettingsWindow::renderScene(
     // Footer privacy notice
     drawText(rt, dw,
              "所有凭据仅加密存于本机 Windows 凭据管理器 / DPAPI；本地数据库均以只读方式访问。",
-             D2D1::RectF(x0 + 2.0f, card4.bottom + 8.0f, x1 - 2.0f, kDipHeight - 8.0f),
+             D2D1::RectF(x0 + 2.0f, lastCardBottom + 8.0f, x1 - 2.0f, kDipHeight - 8.0f),
              theme::kTextMuted, 10.0f, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_TEXT_ALIGNMENT_CENTER, true);
 }
 
@@ -709,6 +763,16 @@ void SettingsWindow::handleZoneClick(const SettingsHitZone& z) {
             return;
         case SettingsHitZone::Kind::DisplayMode:
             s.displayMode = static_cast<HudDisplayMode>(z.value);
+            state_.updateSettings(s, true);
+            break;
+        case SettingsHitZone::Kind::AgentOrderUp:
+            if (!s.agentOrder.isValid()) s.agentOrder = AgentOrder{};
+            s.agentOrder.moveIndex(z.value, -1);
+            state_.updateSettings(s, true);
+            break;
+        case SettingsHitZone::Kind::AgentOrderDown:
+            if (!s.agentOrder.isValid()) s.agentOrder = AgentOrder{};
+            s.agentOrder.moveIndex(z.value, 1);
             state_.updateSettings(s, true);
             break;
         case SettingsHitZone::Kind::GlassMaterial:

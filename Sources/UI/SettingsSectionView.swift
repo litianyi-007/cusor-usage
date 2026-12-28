@@ -55,76 +55,43 @@ struct SettingsSectionView: View {
 
             HairlineDivider(verticalPadding: 2)
 
-            // 2) Cursor (Grok) Token 配置
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Cursor Token（\(model.cursorTokenSource)）")
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Agent 显示顺序")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.secondary)
-                if imitationFields {
-                    fakeInputField(placeholder: "粘贴 Cursor accessToken（可选，默认自动读取）")
-                } else {
-                    SecureField("粘贴 Cursor accessToken（可选，默认自动读取）", text: $model.settingsCursorToken)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(.caption, design: .monospaced))
-                }
-                HStack(spacing: 6) {
-                    Button("保存到钥匙串") { model.saveManualCursorToken() }
-                        .controlSize(.small)
-                    Button("自动读取本地") { model.clearManualCursorToken() }
-                        .controlSize(.small)
-                }
-                if !model.settingsCursorMessage.isEmpty {
-                    Text(model.settingsCursorMessage)
-                        .font(.caption2)
-                        .foregroundColor(.accentColor)
-                        .fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(model.agentOrder.ids.enumerated()), id: \.offset) { index, agent in
+                    HStack(spacing: 6) {
+                        Text("\(index + 1)  \(agent.displayName)")
+                            .font(.caption)
+                        Spacer()
+                        Button("↑") { model.moveAgent(at: index, delta: -1) }
+                            .controlSize(.small)
+                            .disabled(index == 0)
+                        Button("↓") { model.moveAgent(at: index, delta: 1) }
+                            .controlSize(.small)
+                            .disabled(index == model.agentOrder.ids.count - 1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.primary.opacity(0.045))
+                    )
                 }
             }
 
             HairlineDivider(verticalPadding: 2)
 
-            // 3) Antigravity 2.0 数据源配置
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Antigravity 2.0 数据源")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
-
-                Text(model.resolvedAgyPath.map { "agy CLI：\((($0) as NSString).abbreviatingWithTildeInPath)" } ?? "agy CLI：未检测到（请安装 agy 或手动指定）")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                HStack(spacing: 6) {
-                    if imitationFields {
-                        fakeInputField(placeholder: "自定义 agy 路径（留空自动发现）")
-                    } else {
-                        TextField("自定义 agy 路径（留空自动发现）", text: $model.settingsAgyPath)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption2, design: .monospaced))
-                    }
-                    Button("保存") { model.saveCustomAgyPath() }
-                        .controlSize(.small)
-                    Button("自动") { model.resetCustomAgyPath() }
-                        .controlSize(.small)
+            ForEach(model.agentOrder.macAgents) { agent in
+                switch agent {
+                case .grok:
+                    grokSettings
+                case .gemini:
+                    geminiSettings
+                case .gpt:
+                    EmptyView()
                 }
-
-                Toggle(isOn: Binding(
-                    get: { model.includeCLITokens },
-                    set: { model.setIncludeCLITokens($0) }
-                )) {
-                    Text("本地 Token 统计包含 CLI 会话（~/.gemini/antigravity-cli）")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .toggleStyle(.checkbox)
-
-                if !model.settingsAgyMessage.isEmpty {
-                    Text(model.settingsAgyMessage)
-                        .font(.caption2)
-                        .foregroundColor(.accentColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                HairlineDivider(verticalPadding: 2)
             }
 
             Text("所有凭据仅保存在本机 macOS 钥匙串或仓库外 600 权限配置文件；本地数据库均以只读方式打开。")
@@ -138,6 +105,78 @@ struct SettingsSectionView: View {
                 .fill(Color.primary.opacity(0.045))
         )
         .padding(.top, 8)
+    }
+
+    private var grokSettings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Cursor Token（\(model.cursorTokenSource)）")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+            if imitationFields {
+                fakeInputField(placeholder: "粘贴 Cursor accessToken（可选，默认自动读取）")
+            } else {
+                SecureField("粘贴 Cursor accessToken（可选，默认自动读取）", text: $model.settingsCursorToken)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.caption, design: .monospaced))
+            }
+            HStack(spacing: 6) {
+                Button("保存到钥匙串") { model.saveManualCursorToken() }
+                    .controlSize(.small)
+                Button("自动读取本地") { model.clearManualCursorToken() }
+                    .controlSize(.small)
+            }
+            if !model.settingsCursorMessage.isEmpty {
+                Text(model.settingsCursorMessage)
+                    .font(.caption2)
+                    .foregroundColor(.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var geminiSettings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Antigravity 2.0 数据源")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+
+            Text(model.resolvedAgyPath.map { "agy CLI：\((($0) as NSString).abbreviatingWithTildeInPath)" } ?? "agy CLI：未检测到（请安装 agy 或手动指定）")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            HStack(spacing: 6) {
+                if imitationFields {
+                    fakeInputField(placeholder: "自定义 agy 路径（留空自动发现）")
+                } else {
+                    TextField("自定义 agy 路径（留空自动发现）", text: $model.settingsAgyPath)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.caption2, design: .monospaced))
+                }
+                Button("保存") { model.saveCustomAgyPath() }
+                    .controlSize(.small)
+                Button("自动") { model.resetCustomAgyPath() }
+                    .controlSize(.small)
+            }
+
+            Toggle(isOn: Binding(
+                get: { model.includeCLITokens },
+                set: { model.setIncludeCLITokens($0) }
+            )) {
+                Text("本地 Token 统计包含 CLI 会话（~/.gemini/antigravity-cli）")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            .toggleStyle(.checkbox)
+
+            if !model.settingsAgyMessage.isEmpty {
+                Text(model.settingsAgyMessage)
+                    .font(.caption2)
+                    .foregroundColor(.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func fakeInputField(placeholder: String) -> some View {

@@ -17,6 +17,8 @@ struct SettingsHitZone {
         None,
         Close,
         DisplayMode,
+        AgentOrderUp,
+        AgentOrderDown,
         GlassMaterial,
         AnimQuality,
         RefreshInterval,
@@ -49,7 +51,7 @@ struct SettingsHitZone {
 class SettingsWindow {
 public:
     static constexpr float kDipWidth = 472.0f;
-    static constexpr float kDipHeight = 814.0f;
+    static constexpr float kDipHeight = 932.0f;
 
     explicit SettingsWindow(AppState& state);
     ~SettingsWindow();
